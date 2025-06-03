@@ -11,17 +11,6 @@ import org.w3c.dom.mediacapture.MediaStream
 import org.w3c.dom.mediacapture.MediaStreamConstraints
 import org.w3c.dom.mediacapture.MediaStreamTrack
 
-private inline fun <T> withPermissionException(mediaType: String, block: () -> T): T {
-    try {
-        return block()
-    } catch (e: Throwable) {
-        if (e.message?.contains("Permission denied") == true) {
-            throw WebRTCMedia.PermissionException(mediaType)
-        }
-        throw e
-    }
-}
-
 /**
  * MediaTrackFactory based on browser Navigator MediaDevices.
  * @see <a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices">MDN MediaDevices</a>
