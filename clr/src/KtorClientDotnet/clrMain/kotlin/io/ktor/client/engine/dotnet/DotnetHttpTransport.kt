@@ -5,6 +5,7 @@ package io.ktor.client.engine.dotnet
 
 import io.ktor.utils.io.*
 import kotlinx.coroutines.*
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.io.IOException
 import System.Net.Http.ByteArrayContent
 import System.Net.Http.HttpClient
@@ -170,10 +171,7 @@ public class DotnetHttpTransport(public val config: DotnetHttpConfig = DotnetHtt
 }
 
 private fun collectHeaders(source: System.Net.Http.Headers.HttpHeaders, into: MutableList<Pair<String, String>>) {
-    val entries = source.GetEnumerator()
-    while (entries.MoveNext()) {
-        val entry = entries.Current
-        val values = entry.Value.GetEnumerator()
-        while (values.MoveNext()) into.add(entry.Key to values.Current)
+    for (entry in source) {
+        for (value in entry.Value) into.add(entry.Key to value)
     }
 }
