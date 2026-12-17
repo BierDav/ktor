@@ -81,7 +81,9 @@ private suspend fun CoroutineScope.body() {
     listener.Start()
     val server = launch(Dispatchers.Default) {
         while (isActive) {
+            println("server: waiting for a request")
             val context = try { listener.GetContextAsync().await() } catch (_: Throwable) { break }
+            println("server: accepted ${context.Request.HttpMethod} ${context.Request.Url}")
             launch { try { handle(context) } catch (_: Throwable) { } }
         }
     }
