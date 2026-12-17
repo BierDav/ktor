@@ -10,6 +10,7 @@ import io.ktor.utils.io.locks.*
 import kotlinx.atomicfu.AtomicRef
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.io.Buffer
 import kotlinx.io.Sink
@@ -190,15 +191,24 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
 
     override fun toString(): String = "ByteChannel[${hashCode()}]"
 
-    private suspend inline fun <reified TaskType : Slot.Task> sleepWhile(
-        crossinline createTask: (Continuation<Unit>) -> TaskType,
-        crossinline shouldSleep: () -> Boolean
+    // DotKt: neither inline nor reified; DotKt 0.9.37's IL emitter fails on the closure below when it
+    // is inlined into a suspend state machine ("unresolved CIR type generic parameter").
+    // trySuspend compares task classes instead of using a reified type.
+    private suspend fun sleepWhile(
+        createTask: (Continuation<Unit>) -> Slot.Task,
+        shouldSleep: () -> Boolean
     ) {
         while (shouldSleep()) {
-            suspendCancellableCoroutine { continuation ->
-                trySuspend<TaskType>(createTask(continuation), shouldSleep)
+            // DotKt: through a non-inline helper; DotKt 0.9.37 cannot splice suspendCancellableCoroutine
+            // with this capturing lambda literal ("non-invoke position ... MC:stray-local").
+            suspendCancellable { continuation ->
+                trySuspend(createTask(continuation), shouldSleep)
             }
         }
+    }
+
+    private suspend fun suspendCancellable(block: (CancellableContinuation<Unit>) -> Unit) {
+        suspendCancellableCoroutine(block)
     }
 
     /**
@@ -223,8 +233,8 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
         closeHandler.getAndSet(null)?.invoke(cause)
     }
 
-    private inline fun <reified TaskType : Slot.Task> trySuspend(
-        slot: TaskType,
+    private inline fun trySuspend(
+        slot: Slot.Task,
         crossinline shouldSleep: () -> Boolean,
     ) {
         // Replace the previous task
@@ -238,11 +248,12 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
 
         // Resume the previous task
         when (previous) {
-            is TaskType ->
-                previous.resume(ConcurrentIOException(slot.taskName(), previous.created))
-
             is Slot.Task ->
-                previous.resume()
+                if (previous::class == slot::class) {
+                    previous.resume(ConcurrentIOException(slot.taskName(), previous.created))
+                } else {
+                    previous.resume()
+                }
 
             is Slot.Closed -> {
                 slot.resume(previous.cause)
@@ -254,7 +265,13 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
 
         // Suspend if buffer unchanged
         if (!shouldSleep()) {
-            resumeSlot<TaskType>()
+            // resumeSlot<TaskType>() without the reified type (see sleepWhile).
+            val current = suspensionSlot.value
+            if (current is Slot.Task && current::class == slot::class &&
+                suspensionSlot.compareAndSet(current, Slot.Empty)
+            ) {
+                current.resume()
+            }
         }
     }
 
