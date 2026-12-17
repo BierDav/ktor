@@ -94,8 +94,13 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
         rethrowCloseCauseIfNeeded()
         if (_readBuffer.size >= min) return true
 
-        sleepWhile(Slot::Read) {
-            flushBufferSize + _readBuffer.size < min && _closedCause.value == null
+        // DotKt: explicit Long arithmetic; DotKt 0.9.37 miscompiles the mixed Int/Long comparison of
+        // a captured Int in this closure (InvalidCastException: Int64 to Int32).
+        val minBytes = min.toLong()
+        // DotKt: lambda instead of Slot::Read; DotKt 0.9.37 emits the constructor reference outside
+        // ByteChannel, where the private class's constructor is inaccessible (MethodAccessException).
+        sleepWhile({ Slot.Read(it) }) {
+            flushBufferSize.toLong() + _readBuffer.size < minBytes && _closedCause.value == null
         }
         rethrowCloseCauseIfNeeded()
 
@@ -124,7 +129,9 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
         flushWriteBuffer()
         if (hasFreeSpace) return
 
-        sleepWhile(Slot::Write) {
+        // DotKt: lambda instead of Slot::Write; DotKt 0.9.37 emits the constructor reference outside
+        // ByteChannel, where the private class's constructor is inaccessible (MethodAccessException).
+        sleepWhile({ Slot.Write(it) }) {
             !hasFreeSpace && _closedCause.value == null
         }
     }

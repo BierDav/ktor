@@ -21,10 +21,11 @@ private suspend fun respond(context: HttpListenerContext, text: String, chunks: 
     response.StatusCode = 200
     response.ContentType = "text/plain; charset=utf-8"
     response.AddHeader("X-Server", "HttpListener")
-    if (chunks > 1) response.SendChunked = true
+    val parts = (0 until chunks).map { i -> (if (chunks > 1) "$text$i;" else text).encodeToByteArray().asUByteArray() }
+    // Fixed length: HttpClient rejects the managed HttpListener's chunk framing after a flush.
+    response.ContentLength64 = parts.sumOf { it.size }.toLong()
     val out = response.OutputStream
-    repeat(chunks) { i ->
-        val bytes = (if (chunks > 1) "$text$i;" else text).encodeToByteArray().asUByteArray()
+    for (bytes in parts) {
         out.WriteAsync(bytes, 0, bytes.size).await()
         out.FlushAsync().await()
         if (chunkDelayMillis > 0) delay(chunkDelayMillis)
@@ -60,6 +61,17 @@ private fun check(name: String, ok: Boolean, detail: Any?) {
 private var failures = 0
 
 fun main() = runBlocking {
+    try { body() } catch (e: Throwable) { println("FAIL unexpected: " + e.stackTraceToString()); System.Environment.Exit(2) }
+}
+
+private suspend fun CoroutineScope.body() {
+    // ktor-io alone, before any HTTP.
+    val fixed = runCatching { ByteReadChannel("abc").readRemaining().readText() }
+    check("ktor-io fixed channel", fixed.getOrNull() == "abc", fixed.exceptionOrNull()?.stackTraceToString() ?: fixed.getOrNull())
+    val written = runCatching {
+        writer(Dispatchers.Default) { channel.writeFully("xyz".encodeToByteArray(), 0, 3); channel.flush() }.channel.readRemaining().readText()
+    }
+    check("ktor-io writer channel", written.getOrNull() == "xyz", written.exceptionOrNull()?.stackTraceToString() ?: written.getOrNull())
     val port = freePort()
     val base = "http://127.0.0.1:$port"
     val listener = HttpListener()
@@ -72,10 +84,13 @@ fun main() = runBlocking {
         }
     }
 
+    println("step: server on $base")
     val transport = DotnetHttpTransport()
+    println("step: transport")
 
     // GET
     val get = transport.execute(DotnetHttpRequest("GET", "$base/hello", listOf("Accept" to "text/plain")), this)
+    println("step: GET headers ${get.status}")
     val getBody = get.body.readRemaining().readText()
     check("GET status", get.status == 200, get.status)
     check("GET body", getBody == "hello from HttpListener", getBody)
@@ -122,7 +137,7 @@ fun main() = runBlocking {
     val elapsed = started.ElapsedMilliseconds
     check(
         "cancel",
-        cancelResult.exceptionOrNull() is CancellationException && elapsed < 3_000,
+        cancelResult.exceptionOrNull() is kotlin.coroutines.cancellation.CancellationException && elapsed < 3_000,
         "${cancelResult.exceptionOrNull()} after $elapsed ms",
     )
 
