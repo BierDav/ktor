@@ -38,7 +38,9 @@ private suspend fun handle(context: HttpListenerContext) {
     when (request.Url!!.AbsolutePath) {
         "/hello" -> respond(context, "hello from HttpListener")
         "/echo" -> {
+            println("server: /echo ${request.HttpMethod} length=${request.ContentLength64}")
             val body = System.IO.StreamReader(request.InputStream).ReadToEndAsync().await()
+            println("server: read body '$body'")
             respond(context, "echo ${request.HttpMethod} x-test=${request.Headers.Get("X-Test")} body=$body")
         }
         "/stream" -> respond(context, "part", chunks = 5, chunkDelayMillis = 50)
@@ -98,6 +100,7 @@ private suspend fun CoroutineScope.body() {
     check("GET content-type", get.headers.any { it.first == "Content-Type" && it.second.startsWith("text/plain") }, get.headers)
 
     // POST with a byte body and a custom header
+    println("step: POST")
     val post = transport.execute(
         DotnetHttpRequest(
             "POST", "$base/echo",
@@ -106,6 +109,7 @@ private suspend fun CoroutineScope.body() {
         ),
         this,
     )
+    println("step: POST headers ${post.status}")
     val postBody = post.body.readRemaining().readText()
     check("POST bytes", postBody == "echo POST x-test=42 body=ping", postBody)
 
