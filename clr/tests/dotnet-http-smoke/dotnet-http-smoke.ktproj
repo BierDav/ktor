@@ -1,0 +1,15 @@
+<Project Sdk="DotKt.Sdk">
+  <!-- GET/POST/streaming/timeout/cancellation through DotnetHttpTransport against a local System.Net.HttpListener. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DotKtKotcOptions>$(DotKtCommonOptIns) -opt-in=io.ktor.utils.io.InternalAPI</DotKtKotcOptions>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/KtorClientDotnet/KtorClientDotnet.ktproj" />
+    <ProjectReference Include="../../src/KtorIo/KtorIo.ktproj" />
+    <ProjectReference Include="../../src/KotlinxIo/KotlinxIo.ktproj" />
+    <ProjectReference Include="../../src/KotlinxIoBytestring/KotlinxIoBytestring.ktproj" />
+    <PackageReference Include="DotKtX.Coroutines" Version="$(DotKtXCoroutinesVersion)" />
+    <PackageReference Include="DotKtX.AtomicFU" Version="$(DotKtXAtomicFUVersion)" />
+  </ItemGroup>
+</Project>
