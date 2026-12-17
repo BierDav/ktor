@@ -58,7 +58,7 @@ public actual fun CharsetDecoder.decode(input: Source, dst: Appendable, max: Int
         when (charset) {
             Charsets.UTF_8 -> array.decodeToString()
             Charsets.ISO_8859_1 -> buildString(array.size) { for (b in array) append((b.toInt() and 0xff).toChar()) }
-            else -> charset.clrEncoding().GetString(array)
+            else -> charset.clrEncoding().GetString(array.asUByteArray())
         }
     } catch (cause: Throwable) {
         throw MalformedInputException("Failed to decode bytes: ${cause.message ?: "no cause provided"}")
@@ -88,7 +88,7 @@ internal actual fun CharsetEncoder.encodeImpl(input: CharSequence, fromIndex: In
             toIndex - fromIndex
         }
         else -> {
-            dst.write(charset.clrEncoding().GetBytes(input.subSequence(fromIndex, toIndex).toString()))
+            dst.write(charset.clrEncoding().GetBytes(input.subSequence(fromIndex, toIndex).toString()).asByteArray())
             toIndex - fromIndex
         }
     }
@@ -96,7 +96,7 @@ internal actual fun CharsetEncoder.encodeImpl(input: CharSequence, fromIndex: In
 
 internal actual fun CharsetEncoder.encodeToByteArrayImpl(input: CharSequence, fromIndex: Int, toIndex: Int): ByteArray {
     if (fromIndex >= toIndex) return ByteArray(0)
-    val dst = Buffer()
+    val dst = kotlinx.io.Buffer()
     encodeImpl(input, fromIndex, toIndex, dst)
     return dst.readByteArray()
 }
