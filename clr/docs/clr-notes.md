@@ -9,18 +9,21 @@ Verified locally with `dotnet build`/`dotnet run` (.NET 10, macOS arm64):
   `ByteReadChannel`, response and content headers). The next request (POST) stalls before the
   HttpListener sees it: either the second `GetContextAsync().await()` in the server loop or the
   client's `SendAsync` on the reused connection never completes (not diagnosed yet).
-  Wave 2 (w2-ktor-post, 9 minutes) did not get to a diagnosis: a fresh checkout first needs
-  `scripts/fetch-deps.sh` (its kotlinx-io clone; without it KotlinxIoBytestring fails with
-  "actual typealias BenignDataRace has no corresponding expect"), and the script's later
-  `gh release download` step fails while the GitHub API is rate limited. The server loop now logs
-  "server: waiting for a request" / "server: accepted …" so the next run shows which side stalls:
-  if "waiting" is printed a second time but no "accepted", the client never sent the POST (look
-  at `SendAsync` with a `ByteArrayContent` on the pooled keep-alive connection; try
-  `message.Headers.ConnectionClose = true` on the GET or a fresh `HttpClient` per request); if
-  "waiting" is not printed again, the server coroutine never resumed after the first
-  `GetContextAsync().await()` + `launch { handle() }` (DotKtX.Coroutines `Task.await` or the
-  Default dispatcher). The channel-body path buffers with `toByteArray()` before `SendAsync`, so a
-  never-closed `ByteReadChannel` cannot explain the `Bytes` POST stall.
+  **Wave 2 finding (w2-ktor-post, local run, not fixed):** the POST never stalls in the client.
+  The server's accept loop
+  `while (isActive) { val ctx = listener.GetContextAsync().await(); launch { handle(ctx) } }`
+  gets the *same* `GET /hello` context again and again (1003 "accepted GET /hello" lines before the
+  client failed; with `response.KeepAlive = false` 6,206,788 in 150 s). Every re-delivery writes
+  another body into the one connection, so the client fails with "Received an invalid status line:
+  'hello from HttpListenerhello from HttpListener…HTTP/1.1 200 OK'" (this run failed the GET too;
+  wave 1 apparently got the first GET through before the flood). Since keep-alive off changes
+  nothing, the suspect is `GetContextAsync().await()` resuming immediately with a stale result in a
+  loop: DotKtX.Coroutines `Task<T>.await()` on a second `Task<HttpListenerContext>`, or DotKt
+  reusing a suspend-loop local/state slot. Next step: a 10-line repro calling
+  `GetContextAsync()` twice and comparing `ReferenceEquals`/`Task.Id`, then the same loop with
+  `GetContextAsync().Result` on a thread (no `await`) to put the bug in DotKtX.Coroutines or kotc.
+  Local repro: `scripts/fetch-deps.sh` (needs only its kotlinx-io clone; its `gh release download`
+  fails while the API is rate limited), then `dotnet run -c Release` in tests/dotnet-http-smoke.
 - Not yet compiled: ktor-utils and everything above it (projects exist; CI builds them and writes
   per-project errors to the job summary and to `clr-build-summary.md` on the `ci-clr-dotkt` release).
 
