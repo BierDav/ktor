@@ -32,6 +32,8 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('clr/**/*.ktproj', 'clr/*.props', 'clr/global.json') }}
           restore-keys: nuget-${{ runner.os }}-
       - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: ./scripts/build.sh -p:VersionSuffixCi=${{ github.run_number }}
       - name: Smoke test
         run: ./scripts/smoke.sh

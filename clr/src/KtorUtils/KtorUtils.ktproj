@@ -1,0 +1,32 @@
+<Project Sdk="DotKt.Sdk.Mpp">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>$(DotKtXKtorUtilsName)</AssemblyName>
+    <PackageId>$(DotKtXKtorUtilsName)</PackageId>
+    <IsPackable>true</IsPackable>
+    <Version>$(DotKtXKtorVersion)</Version>
+    <Authors>JetBrains</Authors>
+    <Description>CLR port of ktor-utils 3.6.2 for DotKt.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <DotKtKotcOptions>$(DotKtCommonOptIns) -opt-in=kotlinx.io.InternalIoApi -opt-in=kotlinx.io.unsafe.UnsafeIoApi -opt-in=io.ktor.utils.io.InternalAPI</DotKtKotcOptions>
+    <_Src>$(KtorRoot)ktor-utils/</_Src>
+    <_Posix>$(_Src)posix/src/io/ktor/util/</_Posix>
+  </PropertyGroup>
+  <ItemGroup>
+    <KotlinCompile Include="$(_Src)common/src/**/*.kt" />
+    <DotKtCommon Include="$(_Src)common/src/**/*.kt" />
+    <!-- Upstream posix actuals that are plain Kotlin (atomicfu locks, no cinterop) and fit the CLR unchanged. -->
+    <KotlinCompile Include="$(_Posix)AttributesNative.kt;$(_Posix)CollectionsNative.kt;$(_Posix)ContentEncodersNative.kt;$(_Posix)StackFramesNative.kt" />
+    <KotlinCompile Include="$(_Posix)collections/ConcurrentMapNative.kt;$(_Posix)converters/ConversionServiceNative.kt;$(_Posix)debug/IntellijIdeaDebugDetectorNative.kt" />
+    <KotlinCompile Include="$(_Posix)internal/ExceptionUtilsPosix.kt;$(_Posix)logging/LogLevelNative.kt;$(_Posix)logging/LoggerNative.kt;$(_Posix)network/NetworkAddressNative.kt" />
+    <KotlinCompile Include="$(_Posix)pipeline/PipelineNative.kt;$(_Posix)pipeline/StackTraceRecoverNative.kt;$(_Posix)reflect/TypeInfoNative.kt" />
+  </ItemGroup>
+  <Import Project="../../eng/Serialization.targets" />
+  <ItemGroup>
+    <ProjectReference Include="../KtorIo/KtorIo.ktproj" />
+    <ProjectReference Include="../KotlinxIo/KotlinxIo.ktproj" />
+    <ProjectReference Include="../KotlinxIoBytestring/KotlinxIoBytestring.ktproj" />
+    <PackageReference Include="DotKtX.Coroutines" Version="$(DotKtXCoroutinesVersion)" />
+    <PackageReference Include="DotKtX.AtomicFU" Version="$(DotKtXAtomicFUVersion)" />
+  </ItemGroup>
+</Project>
