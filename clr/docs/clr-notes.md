@@ -9,6 +9,18 @@ Verified locally with `dotnet build`/`dotnet run` (.NET 10, macOS arm64):
   `ByteReadChannel`, response and content headers). The next request (POST) stalls before the
   HttpListener sees it: either the second `GetContextAsync().await()` in the server loop or the
   client's `SendAsync` on the reused connection never completes (not diagnosed yet).
+  Wave 2 (w2-ktor-post, 9 minutes) did not get to a diagnosis: a fresh checkout first needs
+  `scripts/fetch-deps.sh` (its kotlinx-io clone; without it KotlinxIoBytestring fails with
+  "actual typealias BenignDataRace has no corresponding expect"), and the script's later
+  `gh release download` step fails while the GitHub API is rate limited. The server loop now logs
+  "server: waiting for a request" / "server: accepted …" so the next run shows which side stalls:
+  if "waiting" is printed a second time but no "accepted", the client never sent the POST (look
+  at `SendAsync` with a `ByteArrayContent` on the pooled keep-alive connection; try
+  `message.Headers.ConnectionClose = true` on the GET or a fresh `HttpClient` per request); if
+  "waiting" is not printed again, the server coroutine never resumed after the first
+  `GetContextAsync().await()` + `launch { handle() }` (DotKtX.Coroutines `Task.await` or the
+  Default dispatcher). The channel-body path buffers with `toByteArray()` before `SendAsync`, so a
+  never-closed `ByteReadChannel` cannot explain the `Bytes` POST stall.
 - Not yet compiled: ktor-utils and everything above it (projects exist; CI builds them and writes
   per-project errors to the job summary and to `clr-build-summary.md` on the `ci-clr-dotkt` release).
 
