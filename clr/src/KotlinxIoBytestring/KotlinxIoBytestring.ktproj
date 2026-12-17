@@ -1,0 +1,17 @@
+<Project Sdk="DotKt.Sdk.Mpp">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>$(DotKtXKotlinxIoBytestringName)</AssemblyName>
+    <PackageId>$(DotKtXKotlinxIoBytestringName)</PackageId>
+    <IsPackable>true</IsPackable>
+    <Version>$(DotKtXKotlinxIoVersion)</Version>
+    <Authors>JetBrains</Authors>
+    <Description>CLR port of kotlinx-io-bytestring 0.9.3 for DotKt.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <DotKtKotcOptions>$(DotKtCommonOptIns) -opt-in=kotlinx.io.bytestring.unsafe.UnsafeByteStringApi</DotKtKotcOptions>
+  </PropertyGroup>
+  <ItemGroup>
+    <KotlinCompile Include="$(KotlinxIoRoot)bytestring/common/src/**/*.kt" />
+    <DotKtCommon Include="$(KotlinxIoRoot)bytestring/common/src/**/*.kt" />
+  </ItemGroup>
+</Project>
