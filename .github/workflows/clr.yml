@@ -36,18 +36,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/build.sh -p:VersionSuffixCi=${{ github.run_number }}
       - name: Smoke test
+        if: always()
         run: ./scripts/smoke.sh
       - name: Pack
         if: always()
         run: ./scripts/pack.sh -p:VersionSuffixCi=${{ github.run_number }}
       - name: Publish to release ci-clr-dotkt
-        if: github.ref == 'refs/heads/clr/dotkt'
+        if: always() && github.ref == 'refs/heads/clr/dotkt'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
-          pkgs=(artifacts/packages/*.nupkg)
-          [ ${#pkgs[@]} -gt 0 ] || { echo "no packages"; exit 0; }
+          # Logs too, so they can be read without the Actions API.
+          tar czf artifacts/clr-logs.tar.gz -C artifacts logs || true
+          cp artifacts/logs/summary.md artifacts/clr-build-summary.md 2>/dev/null || true
+          pkgs=(artifacts/packages/*.nupkg artifacts/clr-logs.tar.gz artifacts/clr-build-summary.md)
           gh release view ci-clr-dotkt -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create ci-clr-dotkt -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
               --title "CLR (DotKt) packages from clr/dotkt" --notes "Rolling prerelease; versions end in -bierdav.<run number>."
