@@ -21,7 +21,7 @@
     <DotKtXKotlinxIoVersion>0.9.3-clr.0.1.0</DotKtXKotlinxIoVersion>
     <DotKtXAtomicFUVersion>[0.9.17]</DotKtXAtomicFUVersion>
     <DotKtXCoroutinesVersion>[0.9.16]</DotKtXCoroutinesVersion>
-    <DotKtCommonOptIns>-Xexpect-actual-classes -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.contracts.ExperimentalContracts -opt-in=kotlin.ExperimentalStdlibApi</DotKtCommonOptIns>
+    <DotKtCommonOptIns>-Xexpect-actual-classes -Xreturn-value-checker=check -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.contracts.ExperimentalContracts -opt-in=kotlin.ExperimentalStdlibApi</DotKtCommonOptIns>
   </PropertyGroup>
   <PropertyGroup Condition="'$(VersionSuffixCi)' != ''">
     <DotKtXKtorVersion>$(DotKtXKtorVersion)-bierdav.$(VersionSuffixCi)</DotKtXKtorVersion>
