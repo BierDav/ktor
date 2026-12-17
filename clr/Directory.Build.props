@@ -1,0 +1,35 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)artifacts/bin/$(MSBuildProjectName)/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)artifacts/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts/packages/</PackageOutputPath>
+
+    <!-- Upstream sources: ktor itself is this repository (tag 3.6.2); kotlinx-io 0.9.3 is fetched by scripts/fetch-deps.sh. -->
+    <KtorRoot>$(MSBuildThisFileDirectory)../</KtorRoot>
+    <KotlinxIoRoot>$(MSBuildThisFileDirectory)external/kotlinx-io/</KotlinxIoRoot>
+
+    <!-- Assembly/package names: "DotKtX." + PascalCase Kotlin root package (dotktx.compose convention). -->
+    <DotKtXKotlinxIoBytestringName>DotKtX.Kotlinx.Io.Bytestring</DotKtXKotlinxIoBytestringName>
+    <DotKtXKotlinxIoName>DotKtX.Kotlinx.Io</DotKtXKotlinxIoName>
+    <DotKtXKtorIoName>DotKtX.Io.Ktor.Utils.Io</DotKtXKtorIoName>
+    <DotKtXKtorUtilsName>DotKtX.Io.Ktor.Util</DotKtXKtorUtilsName>
+    <DotKtXKtorClientDotnetName>DotKtX.Io.Ktor.Client.Engine.Dotnet.Transport</DotKtXKtorClientDotnetName>
+    <DotKtXKtorClientDotnetEngineName>DotKtX.Io.Ktor.Client.Engine.Dotnet</DotKtXKtorClientDotnetEngineName>
+
+    <DotKtXKtorVersion>3.6.2-clr.0.1.0</DotKtXKtorVersion>
+    <DotKtXKotlinxIoVersion>0.9.3-clr.0.1.0</DotKtXKotlinxIoVersion>
+    <DotKtXAtomicFUVersion>[0.9.17]</DotKtXAtomicFUVersion>
+    <DotKtXCoroutinesVersion>[0.9.16]</DotKtXCoroutinesVersion>
+    <!-- From BierDav/kotlinx.serialization's ci-clr-dotkt release, via artifacts/feed (scripts/fetch-deps.sh). -->
+    <DotKtXSerializationVersion>1.13.0-bierdav.*</DotKtXSerializationVersion>
+    <DotKtCommonOptIns>-Xexpect-actual-classes -Xreturn-value-checker=check -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.contracts.ExperimentalContracts -opt-in=kotlin.ExperimentalStdlibApi</DotKtCommonOptIns>
+    <DotKtKtorKotcOptions>$(DotKtCommonOptIns) -opt-in=kotlinx.io.InternalIoApi -opt-in=kotlinx.io.unsafe.UnsafeIoApi -opt-in=io.ktor.utils.io.InternalAPI -opt-in=kotlinx.serialization.ExperimentalSerializationApi</DotKtKtorKotcOptions>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(VersionSuffixCi)' != ''">
+    <DotKtXKtorVersion>$(DotKtXKtorVersion)-bierdav.$(VersionSuffixCi)</DotKtXKtorVersion>
+    <DotKtXKotlinxIoVersion>$(DotKtXKotlinxIoVersion)-bierdav.$(VersionSuffixCi)</DotKtXKotlinxIoVersion>
+  </PropertyGroup>
+</Project>

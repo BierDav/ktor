@@ -1,0 +1,23 @@
+<Project Sdk="DotKt.Sdk.Mpp">
+  <!-- ktor-client-dotnet: an HTTP engine over System.Net.Http.HttpClient.
+       Today this builds the transport layer (streaming bodies, CancellationToken, timeouts) on ktor-io;
+       the HttpClientEngine on top of it is ../KtorClientDotnetEngine (needs ktor-client-core). -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>$(DotKtXKtorClientDotnetName)</AssemblyName>
+    <PackageId>$(DotKtXKtorClientDotnetName)</PackageId>
+    <IsPackable>true</IsPackable>
+    <Version>$(DotKtXKtorVersion)</Version>
+    <Authors>JetBrains,BierDav</Authors>
+    <Description>ktor client engine over System.Net.Http.HttpClient for DotKt.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <DotKtKotcOptions>$(DotKtCommonOptIns) -opt-in=io.ktor.utils.io.InternalAPI</DotKtKotcOptions>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../KtorIo/KtorIo.ktproj" />
+    <ProjectReference Include="../KotlinxIo/KotlinxIo.ktproj" />
+    <ProjectReference Include="../KotlinxIoBytestring/KotlinxIoBytestring.ktproj" />
+    <PackageReference Include="DotKtX.Coroutines" Version="$(DotKtXCoroutinesVersion)" />
+    <PackageReference Include="DotKtX.AtomicFU" Version="$(DotKtXAtomicFUVersion)" />
+  </ItemGroup>
+</Project>

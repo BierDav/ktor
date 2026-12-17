@@ -1,0 +1,31 @@
+<Project Sdk="DotKt.Sdk.Mpp">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>$(DotKtXKtorIoName)</AssemblyName>
+    <PackageId>$(DotKtXKtorIoName)</PackageId>
+    <IsPackable>true</IsPackable>
+    <Version>$(DotKtXKtorVersion)</Version>
+    <Authors>JetBrains</Authors>
+    <Description>CLR port of ktor-io 3.6.2 for DotKt.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <DotKtKotcOptions>$(DotKtCommonOptIns) -opt-in=kotlinx.io.InternalIoApi -opt-in=kotlinx.io.unsafe.UnsafeIoApi -opt-in=io.ktor.utils.io.InternalAPI</DotKtKotcOptions>
+    <_Src>$(KtorRoot)ktor-io/</_Src>
+  </PropertyGroup>
+  <ItemGroup>
+    <KotlinCompile Include="$(_Src)common/src/**/*.kt" />
+    <DotKtCommon Include="$(_Src)common/src/**/*.kt" />
+    <KotlinCompile Include="$(_Src)nonJvm/src/**/*.kt" />
+    <!-- Upstream platform actuals that are plain Kotlin and fit the CLR unchanged. -->
+    <KotlinCompile Include="$(_Src)web/src/io/ktor/utils/io/JvmSerializable.web.kt" />
+    <KotlinCompile Include="$(_Src)web/src/io/ktor/utils/io/ByteChannel.web.kt" />
+    <KotlinCompile Include="$(_Src)web/src/io/ktor/utils/io/bits/ByteOrder.web.kt" />
+    <KotlinCompile Include="$(_Src)web/src/io/ktor/utils/io/charsets/ISO88591.kt" />
+    <KotlinCompile Include="$(_Src)posix/src/io/ktor/utils/io/pool/DefaultPool.posix.kt" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../KotlinxIo/KotlinxIo.ktproj" />
+    <ProjectReference Include="../KotlinxIoBytestring/KotlinxIoBytestring.ktproj" />
+    <PackageReference Include="DotKtX.Coroutines" Version="$(DotKtXCoroutinesVersion)" />
+    <PackageReference Include="DotKtX.AtomicFU" Version="$(DotKtXAtomicFUVersion)" />
+  </ItemGroup>
+</Project>

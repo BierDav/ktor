@@ -1,0 +1,63 @@
+# CLR (DotKt) build of the ktor client: see clr/README.md.
+name: clr
+
+on:
+  push:
+    branches: [clr/dotkt]
+    paths: ['clr/**', '.github/workflows/clr.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: clr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('clr/**/*.ktproj', 'clr/*.props', 'clr/global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/build.sh -p:VersionSuffixCi=${{ github.run_number }}
+      - name: Smoke test
+        if: always()
+        run: ./scripts/smoke.sh
+      - name: Pack
+        if: always()
+        run: ./scripts/pack.sh -p:VersionSuffixCi=${{ github.run_number }}
+      - name: Publish to release ci-clr-dotkt
+        if: always() && github.ref == 'refs/heads/clr/dotkt'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          # Logs too, so they can be read without the Actions API.
+          tar czf artifacts/clr-logs.tar.gz -C artifacts logs || true
+          cp artifacts/logs/summary.md artifacts/clr-build-summary.md 2>/dev/null || true
+          pkgs=(artifacts/packages/*.nupkg artifacts/clr-logs.tar.gz artifacts/clr-build-summary.md)
+          gh release view ci-clr-dotkt -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create ci-clr-dotkt -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+              --title "CLR (DotKt) packages from clr/dotkt" --notes "Rolling prerelease; versions end in -bierdav.<run number>."
+          gh release upload ci-clr-dotkt -R "$GITHUB_REPOSITORY" --clobber "${pkgs[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clr-packages
+          path: clr/artifacts/packages/*.nupkg
+          if-no-files-found: ignore

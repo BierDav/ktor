@@ -1,0 +1,22 @@
+<Project Sdk="DotKt.Sdk">
+  <!-- HttpClient(Dotnet) with Logging, Auth and HttpTimeout against a local System.Net.HttpListener. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DotKtKotcOptions>$(DotKtKtorKotcOptions)</DotKtKotcOptions>
+  </PropertyGroup>
+  <Import Project="../../eng/Serialization.targets" />
+  <ItemGroup>
+    <ProjectReference Include="../../src/KtorClientDotnetEngine/KtorClientDotnetEngine.ktproj" />
+    <ProjectReference Include="../../src/KtorClientDotnet/KtorClientDotnet.ktproj" />
+    <ProjectReference Include="../../src/KtorClientCore/KtorClientCore.ktproj" />
+    <ProjectReference Include="../../src/KtorClientAuth/KtorClientAuth.ktproj" />
+    <ProjectReference Include="../../src/KtorClientLogging/KtorClientLogging.ktproj" />
+    <ProjectReference Include="../../src/KtorHttp/KtorHttp.ktproj" />
+    <ProjectReference Include="../../src/KtorUtils/KtorUtils.ktproj" />
+    <ProjectReference Include="../../src/KtorIo/KtorIo.ktproj" />
+    <ProjectReference Include="../../src/KotlinxIo/KotlinxIo.ktproj" />
+    <ProjectReference Include="../../src/KotlinxIoBytestring/KotlinxIoBytestring.ktproj" />
+    <PackageReference Include="DotKtX.Coroutines" Version="$(DotKtXCoroutinesVersion)" />
+    <PackageReference Include="DotKtX.AtomicFU" Version="$(DotKtXAtomicFUVersion)" />
+  </ItemGroup>
+</Project>

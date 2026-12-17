@@ -850,7 +850,8 @@ public suspend inline fun ByteReadChannel.read(crossinline block: suspend (ByteA
     if (readBuffer.exhausted()) awaitContent()
     if (isClosedForRead) return -1
 
-    var result: Int
+    // DotKt: initialized, as kotlinx-io's callsInPlace contract is not visible across CLR assemblies.
+    var result = 0
     UnsafeBufferOperations.readFromHead(readBuffer.buffer) { array, start, endExclusive ->
         result = block(array, start, endExclusive)
         result
