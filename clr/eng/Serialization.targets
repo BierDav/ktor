@@ -1,0 +1,7 @@
+<Project>
+  <!-- kotlinx.serialization for the CLR comes from BierDav/kotlinx.serialization's ci-clr-dotkt release
+       (downloaded into artifacts/feed by scripts/fetch-deps.sh). Core pulls in the compiler plugin. -->
+  <ItemGroup>
+    <PackageReference Include="DotKtX.Kotlinx.Serialization.Core" Version="$(DotKtXSerializationVersion)" />
+  </ItemGroup>
+</Project>
