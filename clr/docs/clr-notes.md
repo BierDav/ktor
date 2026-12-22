@@ -76,8 +76,13 @@ finds these patterns in the compiler's input, and CI fails on them.
 23. **The same expressions run before the operands to their left**, also without a loop: `f(a(), b() ?: return)` calls
     `b()` first, and so does a suspend call. Reported as `look`, because it only matters if the order does. The sites in
     ktor only read properties or create an independent object first.
+24. **`===` and `!==` on nullable enums, numbers, Booleans and Chars** are wrong: two different entries count as identical,
+    and an entry is not identical to itself if only one side is nullable. An enum compared with an `Any` or a generic `T`
+    is never identical. `==` is right. Enums with constructor parameters, members or interfaces are not affected. No site
+    in ktor; `SingleInstancePool` and `CopyOnWriteHashMap` compare a generic value and are reported as `look`, but hold
+    objects, not enums.
 
-`scripts/find-dotkt-bugs.py` also finds 22 and 23, which ILVerify cannot see. `scripts/check-il.py` runs ILVerify over the
+`scripts/find-dotkt-bugs.py` also finds 22 to 24, which ILVerify cannot see. `scripts/check-il.py` runs ILVerify over the
 packages. It finds 3, 8 and 18 to 21, and CI fails on any finding.
 `scripts/load-types.cs` loads every type and runs every static initializer first in a context of its own. It finds 18 and
 objects that read themselves while they are created, which DotKt gets wrong (`TypeInitializationException`).

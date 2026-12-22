@@ -23,6 +23,10 @@ elvis      `a ?: b` with a nullable primitive `a` and a `b` of another type: gar
            Use `if (a != null) a else b`. `a ?: return`, `?: throw` and `?: error(..)` are right.
 substring  `s.substring(n)` passed directly to a CharSequence parameter, as in s.substring(n).split(' '):
            EntryPointNotFoundException. Put it in a val or use substring(n, s.length).
+identity   `===` or `!==` where a side is a nullable enum, number, Boolean or Char: two different values count as identical, or a
+           value not as identical to itself. An enum compared with an `Any` or a generic value is never identical. Use `==`.
+           Only enums that DotKt turns into .NET enums: without constructor parameters, members or interfaces. Comparing with
+           null is right. `look`: a generic `===`, wrong if the type argument is such a type. Not found: Any === Any.
 sam        A function value or reference passed where a fun interface is expected: InvalidCastException or EntryPointNotFoundException, or an error of
            bir2cir when the interface is in another assembly. Pass a lambda that calls it: `{ handler(it) }`.
 """
@@ -193,10 +197,8 @@ def unpack(b):
         raise ValueError(hex(c))
     return one()
 
-def inline_payloads(path,id_only=False):
-    """{declaration id: (method name, payload)} of the inline functions in a DotKt assembly, or only its module id"""
-    b=open(path,'rb').read()
-    if b'bir-msgpack' not in b: return None if id_only else {}
+def metadata(b):
+    """the tables of a .NET assembly: rows, start, width, streams, heap index sizes, number reader, coded index size"""
     u=struct.unpack_from; pe=u('<I',b,60)[0]; opt=pe+24; dirs=opt+(96 if u('<H',b,opt)[0]==0x10b else 112)
     sections=[u('<IIII',b,opt+u('<H',b,pe+20)[0]+40*i+8) for i in range(u('<H',b,pe+6)[0])]
     at=lambda rva: next(rva-va+raw for size,va,rawsize,raw in sections if va<=rva<va+max(size,rawsize))
@@ -212,10 +214,30 @@ def inline_payloads(path,id_only=False):
     ix=lambda x: coded(0,x)
     extends=coded(2,2,1,27); parent=coded(5,6,4,1,2,8,9,10,0,14,23,20,17,26,27,32,35,38,39,40,42,44,43)
     width=[2+s+3*g,coded(2,0,26,35,1)+2*s,4+2*s+extends+ix(4)+ix(6),ix(4),2+s+bl,ix(6),8+s+bl+ix(8),ix(8),4+s,ix(2)+extends,
-           coded(3,2,1,26,6,27)+s+bl,2+coded(2,4,8,23)+bl,parent+coded(3,6,10)+bl]
+           coded(3,2,1,26,6,27)+s+bl,2+coded(2,4,8,23)+bl,parent+coded(3,6,10)+bl,coded(1,4,8)+bl,2+coded(2,2,6,32)+bl,6+ix(2),
+           4+ix(4),bl,ix(2)+ix(20),ix(20),2+s+extends,ix(2)+ix(23),ix(23),2+s+bl,2+ix(6)+coded(1,20,23),ix(2)+2*coded(1,6,10),s,bl,
+           2+coded(1,4,6)+s+ix(26),4+ix(4),8,4,16+bl+2*s,4,12,12+2*bl+2*s,4+ix(35),12+ix(35),4+s+bl,8+2*s+coded(2,38,35,39),
+           8+s+coded(2,38,35,39),2*ix(2)]
     start=[]
     for i,w in enumerate(width): start.append(q); q+=w*rows.get(i,0)
     num=lambda o,w: u('<I' if w==4 else '<H',b,o)[0]
+    return rows,start,width,streams,(s,g,bl),num,coded
+def type_kinds(path):
+    """{full name: is it an enum or a struct} of the types in an assembly"""
+    b=open(path,'rb').read(); rows,start,width,streams,(s,g,bl),num,coded=metadata(b)
+    def text(o): o=streams['#Strings']+num(o,s); return b[o:b.index(b'\0',o)].decode()
+    ext,res,ix=coded(2,2,1,27),coded(2,0,26,35,1),coded(0,2); names={}; value={}; outer={}
+    for i in range(rows.get(41,0)): o=start[41]+i*width[41]; outer[num(o,ix)]=num(o+ix,ix)
+    for i in range(1,rows.get(2,0)+1):
+        o=start[2]+(i-1)*width[2]; names[i]=(text(o+4+s),re.sub(r'`\d+$','',text(o+4))); e=num(o+4+2*s,ext); x=start[1]+((e>>2)-1)*width[1]+res
+        value[i]=e&3==1 and (text(x+s),text(x)) in(('System','Enum'),('System','ValueType'))
+    def full(i): ns,n=names[i]; return full(outer[i])+'.'+n if i in outer else ns+'.'+n if ns else n
+    return {full(i):value[i] for i in names}
+def inline_payloads(path,id_only=False):
+    """{declaration id: (method name, payload)} of the inline functions in a DotKt assembly, or only its module id"""
+    b=open(path,'rb').read(); u=struct.unpack_from
+    if b'bir-msgpack' not in b: return None if id_only else {}
+    rows,start,width,streams,(s,g,bl),num,coded=metadata(b); parent=coded(5,6,4,1,2,8,9,10,0,14,23,20,17,26,27,32,35,38,39,40,42,44,43)
     module=uuid.UUID(bytes_le=b[(m:=streams['#GUID']+16*(num(start[0]+2+s,g)-1)):m+16]).hex; out={}
     if id_only: return module
     for o in range(start[12],start[12]+width[12]*rows.get(12,0),width[12]):
@@ -437,6 +459,129 @@ def index_inlines(d):
     for _,m in functions(d):
         if (m.get('mods') or {}).get('inline') and m.get('declarationId'): own[m['declarationId']]=m
 
+# ---- identity
+own_types={}; own_methods={}; assemblies=[]; imported_types={}; params={'method':[],'type':[]}; found_inside={}
+def index_types(o):
+    if isinstance(o,list):
+        for v in o: index_types(v)
+    elif isinstance(o,dict):
+        if 'kind' in o and isinstance(o.get('name'),str) and 'k' not in o and 't' not in o:
+            own_types[o['name']]=o['kind']=='enum' or any(isinstance(f,dict) and f.get('valueClassStorage') for f in o.get('fields') or [])
+        if 'params' in o and 'body' in o and o.get('declarationId'): own_methods[o['declarationId']]=o
+        for v in o.values():
+            if isinstance(v,(dict,list)): index_types(v)
+def is_value(n):
+    """True: a .NET enum or a number, False: an object, None: not known"""
+    if n in PRIMITIVES: return True
+    if n in own_types: return own_types[n]
+    if n.startswith('System.') and n!='System.Object': return None
+    while assemblies and n not in imported_types: imported_types.update(type_kinds(assemblies.pop()))
+    return imported_types.get(n,False if n.startswith('kotlin.') else None)
+ANY={'kotlin.Any','System.Object','kotlin.Comparable','kotlin.Enum','kotlin.Number','kotlin.io.Serializable','java.io.Serializable'}
+def operand_type(o):
+    """the type of an operand as BIR writes it, None if the BIR does not say"""
+    if not isinstance(o,dict): return None
+    k=o.get('k')
+    if k=='isInstRef' and isinstance(o.get('type'),dict): return {'t':'nullable','of':o['type']}
+    for a in('sty','type'):
+        if isinstance(o.get(a),dict): return o[a]
+    if k in('valueBlock','callEval'): return operand_type(o.get('result') or o.get('expr'))
+    if k=='cond':
+        for a in('then','else'):
+            if static_type(o.get(a))!='never' and (t:=operand_type(o.get(a))): return t
+    if k in('this','companionValue','staticInstance','objectInstance'): return {'t':'fn'}
+    if k=='arrayGet' and (t:=operand_type(o.get('array'))): return t.get('elem') or (t.get('args') or [None])[0]
+    for a in('dynRet','ret'):
+        if isinstance(o.get(a),dict): return o[a]
+    n=static_type(o)
+    return {'t':'fqn','name':n} if n and n!='never' and 'nullable' not in n else None
+def put(t,args):
+    """the type with the type arguments of a call in place of the type parameters"""
+    if isinstance(t,list): return [put(v,args) for v in t]
+    if not isinstance(t,dict): return t
+    if t.get('t')=='tv' and t.get('scope')=='method' and args and t.get('i',0)<len(args): return args[t['i']]
+    if t.get('t')=='nullable':
+        of=put(t.get('of'),args); return of if isinstance(of,dict) and of.get('t')=='nullable' else {**t,'of':of}
+    return {a:put(v,args) if isinstance(v,(dict,list)) else v for a,v in t.items()}
+def kind(t):
+    """(nullable, 'null' | 'value' | 'generic' | 'any' | 'object' | None, name)"""
+    if not isinstance(t,dict): return False,None,'?'
+    if t.get('t')=='nullable': _,c,n=kind(t.get('of')); return True,'null' if n=='kotlin.Nothing' else c,n
+    if t.get('t')=='tv':
+        ps=params.get(t.get('scope')) or params['type']; p=ps[t['i']] if t.get('i',0)<len(ps) else {}
+        bounds=[kind(c) for c in p.get('constraints') or []]
+        return False,'object' if any(c=='object' for _,c,_ in bounds) else 'generic',str(p.get('name') or 'T')
+    if t.get('t')!='fqn': return False,'object',str(t.get('t'))
+    n=re.sub(r'`\d+','',t['name']).replace('+','.'); v=n not in ANY and is_value(n)
+    return False,'any' if n in ANY else 'value' if v else 'object' if v is False else None,n
+def identity(o,args=None):
+    """what is wrong with an identity comparison: (certain, text), or None"""
+    ops=o.get('args') or []
+    if len(ops)!=2 or any(isinstance(a,dict) and a.get('k')=='const' and a.get('value') is None for a in ops): return None
+    types=[operand_type(v) for v in ops]; (na,a,x),(nb,b,y)=[kind(put(t,args)) for t in types]
+    if 'null' in(a,b) or 'kotlin.Nothing' in(x,y): return None
+    text=f"{x}{'?'*na} === {y}{'?'*nb}"
+    if na and a=='value' or nb and b=='value': return True,text
+    if args and a==b=='value' and any(isinstance(t,dict) and t.get('t')=='tv' for t in types): return x not in PRIMITIVES,text
+    if 'value' in(a,b) and (a in('any','generic') or b in('any','generic')): return (y if b=='value' else x) not in PRIMITIVES,text
+    if None in(a,b): return False,text+' (type not known)'
+    return (False,text) if 'generic' in(a,b) and 'object' not in(a,b) else None
+def method_of(o):
+    """the function that a call with type arguments runs, if its code is at hand"""
+    if o.get('k')=='callInline': return payload(o)
+    i=(o.get('target') or {}).get('declarationId') if isinstance(o.get('target'),dict) else None
+    return own_methods.get(i)
+def inside(m,args,foreign):
+    """identity comparisons in a called function that are wrong for these type arguments"""
+    key=(id(m),json.dumps(args,sort_keys=True,default=str))
+    if key in found_inside: return found_inside[key]
+    found_inside[key]=out=set()
+    def visit(o,generic):
+        if isinstance(o,list):
+            for v in o: visit(v,generic)
+        elif isinstance(o,dict):
+            if o.get('k')=='irOperation' and o.get('op')=='EQEQEQ':
+                h=identity(o,args)
+                if h and h[0] and (foreign or not (identity(o) or [False])[0]): out.add(h[1])
+            if o.get('typeArgs') and (n:=method_of(o)) or foreign and o.get('k')=='callInline' and (n:=payload(o)):
+                out.update(inside(n,put(o.get('typeArgs') or [],args),foreign))
+            for a,v in o.items():
+                if isinstance(v,(dict,list)) and a not in('sty','type','sig','ret'): visit(v,generic)
+    visit(m.get('body'),False); return out
+def scan_identity(o,cur):
+    if isinstance(o,list):
+        for v in o:
+            cur=span(v,cur) if isinstance(v,dict) else cur
+            scan_identity(v,cur)
+        return
+    if not isinstance(o,dict): return
+    cur=span(o,cur); at=(str(cur[0]),cur[1]); k=o.get('k'); before=dict(params)
+    if isinstance(o.get('typeParams'),list): params['method' if 'params' in o else 'type']=o['typeParams']
+    if k=='irOperation' and o.get('op')=='EQEQEQ' and (h:=identity(o)): (bad if h[0] else look).add((*at,'identity',h[1]))
+    foreign=k=='callInline' and o.get('declarationId') not in own
+    if (o.get('typeArgs') or foreign) and (m:=method_of(o)):
+        for h in inside(m,o.get('typeArgs') or [],foreign): bad.add((*at,'identity',h,'in '+str(o.get('callee') or o.get('method'))))
+    for v in o.values():
+        if isinstance(v,(dict,list)): scan_identity(v,cur)
+    params.update(before)
+
+def place_lambdas(d):
+    """gives the lifted functions of lambdas, which have no position, the position where the lambda is"""
+    lifted={m['declarationId']:m for _,m in functions(d) if m.get('declarationId') and not m.get('pos')}; todo=[]
+    def visit(o,cur):
+        if isinstance(o,list):
+            for v in o:
+                cur=span(v,cur) if isinstance(v,dict) else cur
+                visit(v,cur)
+        elif isinstance(o,dict):
+            cur=span(o,cur)
+            for a,v in o.items():
+                if isinstance(v,(dict,list)): visit(v,cur)
+                elif cur and isinstance(v,str) and v in lifted and lifted[v] is not o:
+                    m=lifted.pop(v); m['pos']={'f':cur[0],'l':cur[1]}; todo.append(m)
+    for _,m in list(functions(d)):
+        if m.get('pos'): visit(m,None)
+    while todo and lifted: visit(todo.pop(),None)
 def references(folder):
     """the DotKt assemblies the build used, by module id"""
     for rsp in(folder/'dotkt-bir2cir.rsp',folder.parent/'dotkt-bir2cir.rsp'):
@@ -444,7 +589,7 @@ def references(folder):
         for path in re.split(r'["\n;]',rsp.read_text()):
             if path.endswith('.dll') and 'Microsoft.NETCore.App' not in path and path not in read:
                 read.add(path)
-                if pathlib.Path(path).is_file() and (m:=inline_payloads(path,True)): module_files[m]=path
+                if pathlib.Path(path).is_file() and (m:=inline_payloads(path,True)): module_files[m]=path; assemblies.append(path)
                 elif not pathlib.Path(path).is_file(): missing.add(path)
 read=set(); missing=set()
 def load(f):
@@ -456,9 +601,9 @@ def scan(files):
     def run():
         docs=[(f,load(f)) for f in files]
         references(files[0].parent)
-        for _,d in docs: index_inlines(d)
+        for _,d in docs: index_inlines(d); index_types(d); place_lambdas(d)
         for f,d in docs:
-            walk(d,(f.name,0),None,None); substring_bindings.clear(); field_types.clear(); collect_fields(d); patterns(d,(f.name,0)); scan_moved(f.name,d)
+            walk(d,(f.name,0),None,None); substring_bindings.clear(); field_types.clear(); collect_fields(d); patterns(d,(f.name,0)); scan_identity(d,(f.name,0)); scan_moved(f.name,d)
         for h in hits: (bad if h[2]=='direct' or not any('?' in x for x in h[3:5]) and 'withLock' not in str(h) else look).add((*h[:2],'try-loop',*h[3:]))
         bad.update(moved); look.update(reordered); result.append((bad,look,unknown))
     sys.setrecursionlimit(1<<20); threading.stack_size(256<<20); t=threading.Thread(target=run); t.start(); t.join()
