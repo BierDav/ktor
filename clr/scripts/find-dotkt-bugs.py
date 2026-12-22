@@ -26,7 +26,8 @@ substring  `s.substring(n)` passed directly to a CharSequence parameter, as in s
 identity   `===` or `!==` where a side is a nullable enum, number, Boolean or Char: two different values count as identical, or a
            value not as identical to itself. An enum compared with an `Any` or a generic value is never identical. Use `==`.
            Only enums that DotKt turns into .NET enums: without constructor parameters, members or interfaces. Comparing with
-           null is right. `look`: a generic `===`, wrong if the type argument is such a type. Not found: Any === Any.
+           null is right. The same goes for compareAndSet on an AtomicReference or atomicfu's AtomicRef that holds such a
+           value: it always fails, and `update` never ends. Use an AtomicInt with the ordinal. `look`: a generic `===`, wrong if the type argument is such a type. Not found: Any === Any.
 sam        A function value or reference passed where a fun interface is expected: InvalidCastException or EntryPointNotFoundException, or an error of
            bir2cir when the interface is in another assembly. Pass a lambda that calls it: `{ handler(it) }`.
 """
@@ -526,6 +527,12 @@ def identity(o,args=None):
     if 'value' in(a,b) and (a in('any','generic') or b in('any','generic')): return (y if b=='value' else x) not in PRIMITIVES,text
     if None in(a,b): return False,text+' (type not known)'
     return (False,text) if 'generic' in(a,b) and 'object' not in(a,b) else None
+def exchange(o,args=None):
+    """a compareAndSet on an atomic reference to a value that is boxed anew for each call, so that it never succeeds"""
+    if str(o.get('method')) not in('compareAndSet','compareAndExchange','weakCompareAndSet') or not isinstance(o.get('target'),dict): return None
+    t=put(o['target'].get('ownerType') or {},args); n=str(t.get('name')).split('`')[0].rsplit('.',1)[-1]
+    if n not in('AtomicReference','AtomicRef','WorkaroundAtomicReference') or not t.get('args'): return None
+    null,k,x=kind(t['args'][0]); return f"{o['method']} on {n}<{x}{'?'*null}>" if k=='value' else None
 def method_of(o):
     """the function that a call with type arguments runs, if its code is at hand"""
     if o.get('k')=='callInline': return payload(o)
@@ -543,6 +550,7 @@ def inside(m,args,foreign):
             if o.get('k')=='irOperation' and o.get('op')=='EQEQEQ':
                 h=identity(o,args)
                 if h and h[0] and (foreign or not (identity(o) or [False])[0]): out.add(h[1])
+            if (h:=exchange(o,args)) and (foreign or not exchange(o)): out.add(h)
             if o.get('typeArgs') and (n:=method_of(o)) or foreign and o.get('k')=='callInline' and (n:=payload(o)):
                 out.update(inside(n,put(o.get('typeArgs') or [],args),foreign))
             for a,v in o.items():
@@ -558,6 +566,7 @@ def scan_identity(o,cur):
     cur=span(o,cur); at=(str(cur[0]),cur[1]); k=o.get('k'); before=dict(params)
     if isinstance(o.get('typeParams'),list): params['method' if 'params' in o else 'type']=o['typeParams']
     if k=='irOperation' and o.get('op')=='EQEQEQ' and (h:=identity(o)): (bad if h[0] else look).add((*at,'identity',h[1]))
+    if h:=exchange(o): bad.add((*at,'identity',h))
     foreign=k=='callInline' and o.get('declarationId') not in own
     if (o.get('typeArgs') or foreign) and (m:=method_of(o)):
         for h in inside(m,o.get('typeArgs') or [],foreign): bad.add((*at,'identity',h,'in '+str(o.get('callee') or o.get('method'))))

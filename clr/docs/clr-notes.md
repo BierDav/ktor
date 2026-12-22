@@ -80,7 +80,8 @@ finds these patterns in the compiler's input, and CI fails on them.
     and an entry is not identical to itself if only one side is nullable. An enum compared with an `Any` or a generic `T`
     is never identical. `==` is right. Enums with constructor parameters, members or interfaces are not affected. No site
     in ktor; `SingleInstancePool` and `CopyOnWriteHashMap` compare a generic value and are reported as `look`, but hold
-    objects, not enums.
+    objects, not enums. For the same reason `compareAndSet` on an `AtomicReference` or `AtomicRef` that holds such an enum,
+    a number or a Boolean always fails, and `update` never ends. No site in ktor either.
 
 `scripts/find-dotkt-bugs.py` also finds 22 to 24, which ILVerify cannot see. `scripts/check-il.py` runs ILVerify over the
 packages. It finds 3, 8 and 18 to 21, and CI fails on any finding.
