@@ -7,7 +7,7 @@ dir=$(realpath "$1") main=$2 tool=$(realpath "$3") keep=${4:-}
 shift $(($# < 4 ? $# : 4))
 cd "$(dirname "$0")/.."
 out=$PWD/artifacts/aot/$main
-mkdir -p "$out"
+mkdir -p "$out" patched-feed   # NuGet.config names patched-feed, which has nothing that this needs
 dotnet run --project "$tool" -- "$dir" "$out/roots.rd.xml" "$@" | tail -3
 dotnet publish tests/aot/aot-host.csproj -c Release -r linux-x64 -o "$out" -p:KotlinDir="$dir" -p:KotlinMain="$main" \
   -p:KotlinRoots="$out/roots.rd.xml" -p:KotlinRootAssemblies="$keep" >"$out/publish.log" 2>&1 \
