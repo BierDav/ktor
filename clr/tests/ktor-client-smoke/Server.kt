@@ -1,0 +1,144 @@
+import kotlinx.coroutines.*
+import System.ArraySegment
+import System.Net.HttpListener
+import System.Net.HttpListenerContext
+import System.Net.IPAddress
+import System.Net.IPEndPoint
+import System.Net.Sockets.TcpListener
+import System.Net.WebSockets.WebSocket
+import System.Net.WebSockets.WebSocketCloseStatus
+import System.Net.WebSockets.WebSocketMessageType
+import System.Threading.CancellationToken
+
+/**
+ * A System.Net.HttpListener on a free loopback port. It accepts with the blocking GetContext() on a thread of its
+ * own: awaiting GetContextAsync() in a loop returned the first request again with DotKt 0.9.37 (docs/clr-notes.md).
+ */
+class TestServer(private val scope: CoroutineScope) {
+    private val port = freePort()
+    private val listener = HttpListener()
+    val base = "http://127.0.0.1:$port"
+    val requests = System.Collections.Concurrent.ConcurrentQueue<String>()
+
+    fun start() {
+        listener.Prefixes.Add("$base/")
+        listener.Start()
+        val thread = System.Threading.Thread({ _: Any? -> accept() })
+        thread.IsBackground = true
+        thread.Start(null)
+    }
+
+    fun stop() = listener.Stop()
+
+    private fun accept() {
+        while (listener.IsListening) {
+            val context = try { listener.GetContext() } catch (_: Throwable) { return }
+            requests.Enqueue("${context.Request.HttpMethod} ${context.Request.Url!!.AbsolutePath}")
+            scope.launch(Dispatchers.Default) { try { handle(context) } catch (_: Throwable) { } }
+        }
+    }
+
+    private suspend fun handle(context: HttpListenerContext) {
+        val request = context.Request
+        when (request.Url!!.AbsolutePath) {
+            "/hello" -> respond(context, 200, "hello from HttpListener")
+            "/json" -> respond(context, 200, """{"name":"quay","episodes":3,"unknown":true}""", "application/json")
+            "/echo" -> respond(context, 200, "${request.HttpMethod} type=${request.ContentType} body=${readBody(context)}")
+            "/echo-json" -> respond(context, 200, readBody(context), "application/json")
+            "/headers" -> respond(context, 200, "x=${request.Headers.Get("X-Test")} agent=${request.Headers.Get("User-Agent")} query=${request.Url!!.Query}")
+            "/redirect" -> {
+                context.Response.AddHeader("Location", "/hello")
+                respond(context, 302, "moved")
+            }
+            "/secure" -> if (request.Headers.Get("Authorization") == "Bearer fresh") respond(context, 200, "welcome") else {
+                context.Response.AddHeader("WWW-Authenticate", "Bearer realm=\"quay\"")
+                respond(context, 401, "unauthorized")
+            }
+            "/flaky" -> respond(context, if (flaky.next() % 3 == 0) 200 else 503, "attempt")
+            "/text" -> respond(context, 200, longText)
+            "/slow" -> { delay(5_000); respond(context, 200, "too late") }
+            "/chunks" -> chunks(context, count = 5, pauseMillis = 200)
+            "/stall" -> chunks(context, count = 2, pauseMillis = 5_000)
+            "/large" -> respondBytes(context, 200, largeBody, "application/octet-stream")
+            "/socket" -> socket(context)
+            "/socket-refused" -> respond(context, 401, "no")
+            else -> respond(context, 404, "not found")
+        }
+    }
+
+    private suspend fun readBody(context: HttpListenerContext): String =
+        System.IO.StreamReader(context.Request.InputStream).ReadToEndAsync().await()
+
+    private suspend fun respond(context: HttpListenerContext, status: Int, text: String, type: String = "text/plain; charset=utf-8") =
+        respondBytes(context, status, text.encodeToByteArray(), type)
+
+    private suspend fun respondBytes(context: HttpListenerContext, status: Int, body: ByteArray, type: String) {
+        val response = context.Response
+        response.StatusCode = status
+        response.ContentType = type
+        response.ContentLength64 = body.size.toLong()
+        response.OutputStream.WriteAsync(body.asUByteArray(), 0, body.size).await()
+        response.Close()
+    }
+
+    private suspend fun chunks(context: HttpListenerContext, count: Int, pauseMillis: Long) {
+        val response = context.Response
+        response.StatusCode = 200
+        // A fixed length: HttpClient rejects the managed HttpListener's chunk framing after a flush.
+        response.ContentLength64 = 6L * count
+        for (i in 0 until count) {
+            if (i > 0) delay(pauseMillis)
+            response.OutputStream.WriteAsync("part$i;".encodeToByteArray().asUByteArray(), 0, 6).await()
+            response.OutputStream.FlushAsync().await()
+        }
+        response.Close()
+    }
+
+    /** Echoes text and binary messages. "close" makes the server close with 1008. */
+    private suspend fun socket(context: HttpListenerContext) {
+        val socket: WebSocket = context.AcceptWebSocketAsync(null).await().WebSocket
+        val buffer = ByteArray(200_000)
+        while (true) {
+            var size = 0
+            var text: Boolean
+            while (true) {
+                val result = socket.ReceiveAsync(ArraySegment(buffer.asUByteArray(), size, buffer.size - size), CancellationToken.None).await()
+                if (result.MessageType == WebSocketMessageType.Close) {
+                    requests.Enqueue("socket closed: ${socket.CloseStatusDescription}")
+                    socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None).await()
+                    return
+                }
+                size += result.Count
+                text = result.MessageType == WebSocketMessageType.Text
+                if (result.EndOfMessage) break
+            }
+            if (text && buffer.decodeToString(0, size) == "close") {
+                socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "revoked", CancellationToken.None).await()
+                return
+            }
+            val type = if (text) WebSocketMessageType.Text else WebSocketMessageType.Binary
+            socket.SendAsync(ArraySegment(buffer.asUByteArray(), 0, size), type, true, CancellationToken.None).await()
+        }
+    }
+
+    private val flaky = Counter()
+
+    companion object {
+        val longText = (1..10_000).joinToString("\n") { "line $it" }
+        val largeBody = ByteArray(5_000_000) { (it * 31 + it / 251).toByte() }
+
+        fun freePort(): Int {
+            val probe = TcpListener(IPAddress.Loopback, 0)
+            probe.Start()
+            val port = (probe.LocalEndpoint as IPEndPoint).Port
+            probe.Stop()
+            return port
+        }
+    }
+}
+
+/** Requests arrive one after another here, so it needs no lock. */
+private class Counter {
+    private var value = 0
+    fun next(): Int = ++value
+}

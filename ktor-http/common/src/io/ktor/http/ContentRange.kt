@@ -36,5 +36,6 @@ public fun contentRangeHeaderValue(
         append('*')
     }
     append('/')
-    append(fullLength ?: "*")
+    // DotKt: toString(), because DotKt 0.9.41 prints garbage for `Long? ?: String`.
+    append(fullLength?.toString() ?: "*")
 }

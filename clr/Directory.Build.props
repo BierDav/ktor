@@ -16,15 +16,12 @@
     <DotKtXKotlinxIoName>DotKtX.Kotlinx.Io</DotKtXKotlinxIoName>
     <DotKtXKtorIoName>DotKtX.Io.Ktor.Utils.Io</DotKtXKtorIoName>
     <DotKtXKtorUtilsName>DotKtX.Io.Ktor.Util</DotKtXKtorUtilsName>
-    <DotKtXKtorClientDotnetName>DotKtX.Io.Ktor.Client.Engine.Dotnet.Transport</DotKtXKtorClientDotnetName>
-    <DotKtXKtorClientDotnetEngineName>DotKtX.Io.Ktor.Client.Engine.Dotnet</DotKtXKtorClientDotnetEngineName>
 
     <DotKtXKtorVersion>3.6.2-clr.0.1.0</DotKtXKtorVersion>
     <DotKtXKotlinxIoVersion>0.9.3-clr.0.1.0</DotKtXKotlinxIoVersion>
-    <DotKtXAtomicFUVersion>[0.9.17]</DotKtXAtomicFUVersion>
-    <DotKtXCoroutinesVersion>[0.9.16]</DotKtXCoroutinesVersion>
-    <!-- From BierDav/kotlinx.serialization's ci-clr-dotkt release, via artifacts/feed (scripts/fetch-deps.sh). -->
-    <DotKtXSerializationVersion>1.13.0-bierdav.*</DotKtXSerializationVersion>
+    <DotKtXAtomicFUVersion>[0.9.21]</DotKtXAtomicFUVersion>
+    <DotKtXCoroutinesVersion>[0.9.19]</DotKtXCoroutinesVersion>
+    <DotKtXSerializationVersion>[0.1.0]</DotKtXSerializationVersion>
     <DotKtCommonOptIns>-Xexpect-actual-classes -Xreturn-value-checker=check -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.contracts.ExperimentalContracts -opt-in=kotlin.ExperimentalStdlibApi</DotKtCommonOptIns>
     <DotKtKtorKotcOptions>$(DotKtCommonOptIns) -opt-in=kotlinx.io.InternalIoApi -opt-in=kotlinx.io.unsafe.UnsafeIoApi -opt-in=io.ktor.utils.io.InternalAPI -opt-in=kotlinx.serialization.ExperimentalSerializationApi</DotKtKtorKotcOptions>
   </PropertyGroup>

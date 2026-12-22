@@ -186,7 +186,8 @@ public fun MultiPartData.asFlow(): Flow<PartData> = flow {
  * @param partHandler to be invoked for every part item
  */
 public suspend fun MultiPartData.forEachPart(partHandler: suspend (PartData) -> Unit): Unit =
-    asFlow().collect(partHandler)
+    // DotKt: a lambda; DotKt 0.9.41 cannot convert a suspend function value to FlowCollector.
+    asFlow().collect { partHandler(it) }
 
 /**
  * Parse multipart data stream and put all parts into a list.

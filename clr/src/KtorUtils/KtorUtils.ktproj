@@ -13,13 +13,15 @@
     <_Posix>$(_Src)posix/src/io/ktor/util/</_Posix>
   </PropertyGroup>
   <ItemGroup>
-    <KotlinCompile Include="$(_Src)common/src/**/*.kt" />
-    <DotKtCommon Include="$(_Src)common/src/**/*.kt" />
+    <!-- StackTraceRecover.kt calls a kotlinx.coroutines internal; commonShim has the CLR version. -->
+    <_Excluded Include="$(_Src)common/src/io/ktor/util/pipeline/StackTraceRecover.kt" />
+    <KotlinCompile Include="$(_Src)common/src/**/*.kt" Exclude="@(_Excluded)" />
+    <DotKtCommon Include="commonShim/**/*.kt;$(_Src)common/src/**/*.kt" Exclude="@(_Excluded)" />
     <!-- Upstream posix actuals that are plain Kotlin (atomicfu locks, no cinterop) and fit the CLR unchanged. -->
     <KotlinCompile Include="$(_Posix)AttributesNative.kt;$(_Posix)CollectionsNative.kt;$(_Posix)ContentEncodersNative.kt;$(_Posix)StackFramesNative.kt" />
     <KotlinCompile Include="$(_Posix)collections/ConcurrentMapNative.kt;$(_Posix)converters/ConversionServiceNative.kt;$(_Posix)debug/IntellijIdeaDebugDetectorNative.kt" />
     <KotlinCompile Include="$(_Posix)internal/ExceptionUtilsPosix.kt;$(_Posix)logging/LogLevelNative.kt;$(_Posix)logging/LoggerNative.kt;$(_Posix)network/NetworkAddressNative.kt" />
-    <KotlinCompile Include="$(_Posix)pipeline/PipelineNative.kt;$(_Posix)pipeline/StackTraceRecoverNative.kt;$(_Posix)reflect/TypeInfoNative.kt" />
+    <KotlinCompile Include="$(_Posix)pipeline/PipelineNative.kt;$(_Posix)reflect/TypeInfoNative.kt" />
   </ItemGroup>
   <Import Project="../../eng/Serialization.targets" />
   <ItemGroup>

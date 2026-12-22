@@ -1,6 +1,7 @@
 <Project Sdk="DotKt.Sdk.Mpp">
   <!-- Generated layout (see README): upstream ktor-client/ktor-client-core common sources unchanged, plus upstream
-       platform source sets that are plain Kotlin (nonJvm, posix, jvmAndPosix), plus clrMain actuals in this directory. -->
+       platform source sets that are plain Kotlin (nonJvm, posix, jvmAndPosix), plus clrMain in this directory:
+       actuals and the default engine Dotnet over System.Net.Http.HttpClient. -->
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <AssemblyName>DotKtX.Io.Ktor.Client</AssemblyName>
@@ -15,6 +16,8 @@
   </PropertyGroup>
   <ItemGroup>
     <_Excluded Include="$(_Src)jvmAndPosix/src/io/ktor/client/plugins/cache/storage/FileStorage.kt" />
+    <!-- Replaced by clrMain/kotlin/io/ktor/client/HttpClient.clr.kt, which falls back to the Dotnet engine. -->
+    <_Excluded Include="$(_Src)posix/src/io/ktor/client/HttpClient.kt" />
     <KotlinCompile Include="$(_Src)common/src/**/*.kt" />
     <DotKtCommon Include="$(_Src)common/src/**/*.kt" />
     <KotlinCompile Include="$(_Src)nonJvm/src/**/*.kt" Exclude="@(_Excluded)" />

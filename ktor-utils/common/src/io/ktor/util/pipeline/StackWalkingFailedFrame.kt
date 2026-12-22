@@ -18,7 +18,8 @@ internal object StackWalkingFailedFrame : CoroutineStackFrame, Continuation<Noth
     override fun getStackTraceElement(): StackTraceElement {
         return createStackTraceElement(
             StackWalkingFailed::class,
-            StackWalkingFailed::failedToCaptureStackFrame.name,
+            // DotKt: a literal; DotKt 0.9.41 cannot compile the name of this function reference.
+            "failedToCaptureStackFrame",
             "StackWalkingFailed.kt",
             8
         )

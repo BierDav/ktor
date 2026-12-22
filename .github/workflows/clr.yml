@@ -4,7 +4,7 @@ name: clr
 on:
   push:
     branches: [clr/dotkt]
-    paths: ['clr/**', '.github/workflows/clr.yml']
+    paths: ['clr/**', 'ktor-*/**/common/**', 'ktor-*/**/posix/**', 'ktor-*/**/nonJvm/**', '.github/workflows/clr.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,10 @@ jobs:
         working-directory: clr
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -32,17 +36,14 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('clr/**/*.ktproj', 'clr/*.props', 'clr/global.json') }}
           restore-keys: nuget-${{ runner.os }}-
       - name: Build
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: ./scripts/build.sh -p:VersionSuffixCi=${{ github.run_number }}
       - name: Smoke test
         if: always()
         run: ./scripts/smoke.sh
       - name: Pack
-        if: always()
         run: ./scripts/pack.sh -p:VersionSuffixCi=${{ github.run_number }}
       - name: Publish to release ci-clr-dotkt
-        if: always() && github.ref == 'refs/heads/clr/dotkt'
+        if: github.ref == 'refs/heads/clr/dotkt'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
