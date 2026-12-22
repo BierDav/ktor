@@ -35,6 +35,10 @@ jobs:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('clr/**/*.ktproj', 'clr/*.props', 'clr/global.json') }}
           restore-keys: nuget-${{ runner.os }}-
+      - name: Download the patched DotKt SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/fetch-dotkt.sh
       - name: Build
         run: ./scripts/build.sh -p:VersionSuffixCi=${{ github.run_number }}
       - name: Verify the compiled code
