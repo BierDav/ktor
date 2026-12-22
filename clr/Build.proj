@@ -1,4 +1,4 @@
-<Project>
+<Project DefaultTargets="Build">
   <!-- Builds or packs every CLR project in one MSBuild session: independent projects run in parallel and each
        project compiles once. Restore first: dotnet build Build.proj -t:RestoreAll. -->
   <ItemGroup>

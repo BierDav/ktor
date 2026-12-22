@@ -9,7 +9,7 @@ cd "$CLR"
 mkdir -p artifacts/logs
 status=0
 dotnet build Build.proj -t:RestoreAll -p:Configuration=Release "$@" || exit 1
-dotnet build Build.proj -p:Configuration=Release -p:DotKtBirFormat=json "$@" 2>&1 | tee artifacts/logs/build.log || status=1
+dotnet build Build.proj --no-restore -p:Configuration=Release -p:DotKtBirFormat=json "$@" 2>&1 | tee artifacts/logs/build.log || status=1
 python3 scripts/find-dotkt-bugs.py artifacts/obj 2>&1 | sed "s#$(dirname "$CLR")/##" | tee artifacts/logs/dotkt-bugs.log || status=1
 {
   echo "## CLR build"
