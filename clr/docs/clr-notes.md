@@ -125,6 +125,15 @@ DotKtX.Coroutines). The default engine needs nothing extra. An app that uses the
    Without `DotKt.Stdlib`, looking up `String` or `Int` by class fails with a `NullReferenceException`, for example for a
    `Map` sent as `Any`.
 
+DotKt closes generic code at run time where a value has a star-projected or `out` type. NativeAOT lacks that code unless
+something roots it. Two helpers of DotKt.Stdlib do it; search an assembly's metadata for their names:
+
+- `starProjectionConstruct` creates an object of a generic class. AotRoots does not cover it (December 2026). No ktor, coil, koin, haze or
+  MaterialKolor assembly calls it (build 5); some of Compose, coroutines and serialization do.
+- `starProjectionInvokeCapturedHelper` calls a generic method. AotRoots covers it. Callers: `serializerForTypeInfo` and
+  `guessSerializer` (ktor's JSON), `TypeInfo.serializer` (ktor-utils), `FileMetadata.extra` (Okio) and
+  `HazeEffectLifecycleScopeImpl.localsChanged` (haze).
+
 ## Interop facts used
 
 - `kotlin.ByteArray` is `System.SByte[]`; .NET `byte[]` is `UByteArray`. `asUByteArray()` shares storage.
