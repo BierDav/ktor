@@ -69,6 +69,17 @@ Left out: `jsonIo` (no port of kotlinx-serialization-json-io) and the converter'
 Fixed since 0.9.37, so these workarounds are gone: the missing-return error in kotlinx-io, and `callsInPlace` contracts
 across assemblies (`ByteReadChannel.read`).
 
+## NativeAOT
+
+The client test runs as a NativeAOT executable in CI (linux-x64, .NET 11; the ilc of .NET 10 crashes on
+DotKtX.Coroutines). The default engine needs nothing extra. An app that uses the client with JSON must
+
+- compile what DotKt reaches only through reflection: the rd.xml files of AotRoots and `tests/aot/collection-roots.py`;
+- keep the assemblies with its `@Serializable` classes and `DotKtX.Serialization.Core` whole (`TrimmerRootAssembly`),
+  or `body<T>()` and `setBody(x)` fail with a `NullReferenceException`;
+- pass each enum that is itself looked up as a type argument (`body<Page<Status>>()`) to AotRoots, or it fails with
+  "missing native code". Enums that are only properties of a class are fine.
+
 ## Interop facts used
 
 - `kotlin.ByteArray` is `System.SByte[]`; .NET `byte[]` is `UByteArray`. `asUByteArray()` shares storage.

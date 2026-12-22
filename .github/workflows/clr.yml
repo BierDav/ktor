@@ -90,7 +90,9 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
-      # Keeping the metadata of the test's own assembly is what lets serializer<T>() find its serializers.
+      # serializer<T>() needs the metadata of the model classes and of the serialization library, and code for each
+      # enum that is looked up that way ("Type, Assembly").
       - run: >-
           clr/scripts/aot-smoke.sh "$(dirname "$(find smoke -name ktor-client-smoke.dll | head -1)")" MainKt
-          aot-tools/samples/kotlin-hello/AotRoots/AotRoots.csproj ktor-client-smoke
+          aot-tools/samples/kotlin-hello/AotRoots/AotRoots.csproj
+          ktor-client-smoke+DotKtX.Serialization.Core "Status, ktor-client-smoke"
