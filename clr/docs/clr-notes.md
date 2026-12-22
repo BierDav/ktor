@@ -128,8 +128,9 @@ DotKtX.Coroutines). The default engine needs nothing extra. An app that uses the
 DotKt closes generic code at run time where a value has a star-projected or `out` type. NativeAOT lacks that code unless
 something roots it. Two helpers of DotKt.Stdlib do it; search an assembly's metadata for their names:
 
-- `starProjectionConstruct` creates an object of a generic class. AotRoots does not cover it (December 2026). No ktor, coil, koin, haze or
-  MaterialKolor assembly calls it (build 5); some of Compose, coroutines and serialization do.
+- `starProjectionConstruct` creates an object of a generic class. AotRoots covers it from 9c15b8bb on
+  (BierDav/dotktx.compose.tizen#12), not before. No ktor, coil, koin, haze or MaterialKolor assembly calls it (build 5); some
+  of Compose, coroutines and serialization do.
 - `starProjectionInvokeCapturedHelper` calls a generic method. AotRoots covers it. Callers: `serializerForTypeInfo` and
   `guessSerializer` (ktor's JSON), `TypeInfo.serializer` (ktor-utils), `FileMetadata.extra` (Okio) and
   `HazeEffectLifecycleScopeImpl.localsChanged` (haze).
