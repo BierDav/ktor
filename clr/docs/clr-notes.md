@@ -86,11 +86,14 @@ across assemblies (`ByteReadChannel.read`).
 The client test runs as a NativeAOT executable in CI (linux-x64, .NET 11; the ilc of .NET 10 crashes on
 DotKtX.Coroutines). The default engine needs nothing extra. An app that uses the client with JSON must
 
-- compile what DotKt reaches only through reflection: the rd.xml files of AotRoots and `tests/aot/collection-roots.py`;
-- keep the assemblies with its `@Serializable` classes and `DotKtX.Serialization.Core` whole (`TrimmerRootAssembly`),
-  or `body<T>()` and `setBody(x)` fail with a `NullReferenceException`;
-- pass each enum that is itself looked up as a type argument (`body<Page<Status>>()`) to AotRoots, or it fails with
-  "missing native code". Enums that are only properties of a class are fine.
+1. run AotRoots (BierDav/dotktx.compose.tizen, branch `clr/aot`, `samples/kotlin-hello/AotRoots`) over the directory with
+   all Kotlin assemblies, and name the assembly with the model classes: `AotRoots <directory> roots.rd.xml MyModels`.
+   Without the name, an enum as a type argument (`body<Page<Status>>()`) fails with "missing native code";
+2. pass its output to ilc: `<RdXmlFile Include="roots.rd.xml" />`;
+3. keep these assemblies whole:
+   `<TrimmerRootAssembly Include="MyModels;DotKt.Stdlib;DotKtX.Serialization.Core;DotKtX.Serialization.Json" />`.
+   Without `DotKt.Stdlib`, looking up `String` or `Int` by class fails with a `NullReferenceException`, for example for a
+   `Map` sent as `Any`.
 
 ## Interop facts used
 

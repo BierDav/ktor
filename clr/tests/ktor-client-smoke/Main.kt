@@ -194,7 +194,7 @@ fun main() = runBlocking {
     check("300 MB body is streamed, not collected") {
         // Live objects, so garbage that is not collected yet does not count.
         val before = System.GC.GetTotalMemory(true)
-        var highest = 0L
+        var highest = Long.MIN_VALUE
         var sentDuringPause = 0L
         var received = 0L
         client.prepareGet("$base/huge").execute { response ->
@@ -214,7 +214,7 @@ fun main() = runBlocking {
                 nextSample = received + 30_000_000L
             }
         }
-        println("300 MB download: at most ${highest / 1024} KB of live memory; the server sent ${sentDuringPause / 1024} KB while the reader paused")
+        println("300 MB download: live memory changed by at most ${highest / 1024} KB; the server sent ${sentDuringPause / 1024} KB while the reader paused")
         if (received != TestServer.HUGE) "received $received" else same(highest < 5_000_000L && sentDuringPause < 30_000_000L, true)
     }
     check("leaving a streamed response early") { timed(2_000) { same(client.prepareGet("$base/stall").execute { it.status }, HttpStatusCode.OK) } }
