@@ -45,6 +45,18 @@ class TestServer(private val scope: CoroutineScope) {
             "/json" -> respond(context, 200, """{"name":"quay","episodes":3,"unknown":true}""", "application/json")
             "/echo" -> respond(context, 200, "${request.HttpMethod} type=${request.ContentType} body=${readBody(context)}")
             "/echo-json" -> respond(context, 200, readBody(context), "application/json")
+            "/cached" -> {
+                context.Response.AddHeader("ETag", "\"v1\"")
+                context.Response.AddHeader("Cache-Control", "no-cache")
+                if (request.Headers.Get("If-None-Match") == "\"v1\"") {
+                    context.Response.StatusCode = 304
+                    context.Response.Close()
+                    requests.Enqueue("revalidated")
+                } else respond(context, 200, "cached text")
+            }
+            "/multipart" -> respond(context, 200, "--xyz\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nhéllo\r\n--xyz\r\n" +
+                "Content-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nfile text\r\n--xyz--\r\n",
+                "multipart/form-data; boundary=xyz")
             "/headers" -> respond(context, 200, "x=${request.Headers.Get("X-Test")} agent=${request.Headers.Get("User-Agent")} query=${request.Url!!.Query}")
             "/redirect" -> {
                 context.Response.AddHeader("Location", "/hello")

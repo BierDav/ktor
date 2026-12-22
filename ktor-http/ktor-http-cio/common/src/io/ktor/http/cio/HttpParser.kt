@@ -31,6 +31,14 @@ private val hostForbiddenSymbols = setOf('/', '?', '#', '@')
 @Suppress("DEPRECATION")
 internal val httpLineEndings: LineEndingMode = LineEndingMode.CRLF + LineEndingMode.LF
 
+// DotKt: Appendable is System.Text.StringBuilder on the CLR, so a CharArrayBuilder is not one and cannot be passed as one.
+private suspend fun ByteReadChannel.readLineStrictTo(builder: CharArrayBuilder): Long {
+    val line = StringBuilder()
+    val count = readLineStrictTo(line, HTTP_LINE_LIMIT.toLong())
+    builder.append(line.toString())
+    return count
+}
+
 /**
  * Parse an HTTP request line and headers
  *
@@ -42,7 +50,7 @@ public suspend fun parseRequest(input: ByteReadChannel): Request? {
 
     try {
         while (true) {
-            if (input.readLineStrictTo(builder, HTTP_LINE_LIMIT.toLong()) == -1L) return null
+            if (input.readLineStrictTo(builder) == -1L) return null
             range.end = builder.length
             if (range.start == range.end) continue
 
@@ -77,7 +85,7 @@ public suspend fun parseResponse(input: ByteReadChannel): Response? {
     val range = MutableRange(0, 0)
 
     try {
-        if (input.readLineStrictTo(builder, HTTP_LINE_LIMIT.toLong()) == -1L) return null
+        if (input.readLineStrictTo(builder) == -1L) return null
         range.end = builder.length
 
         val version = parseVersion(builder, range)
@@ -117,7 +125,7 @@ internal suspend fun parseHeaders(
 
     try {
         while (true) {
-            if (input.readLineStrictTo(builder, HTTP_LINE_LIMIT.toLong()) == -1L) {
+            if (input.readLineStrictTo(builder) == -1L) {
                 headers.release()
                 return null
             }

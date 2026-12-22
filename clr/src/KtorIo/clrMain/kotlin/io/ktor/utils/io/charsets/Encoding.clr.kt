@@ -84,7 +84,8 @@ internal actual fun CharsetEncoder.encodeImpl(input: CharSequence, fromIndex: In
     return when (charset) {
         Charsets.ISO_8859_1 -> encodeISO88591(input, fromIndex, toIndex, dst)
         Charsets.UTF_8 -> {
-            dst.writeString(input, fromIndex, toIndex)
+            // DotKt: with a CharSequence, the call goes to the overload for String.
+            dst.writeString(input.toString(), fromIndex, toIndex)
             toIndex - fromIndex
         }
         else -> {

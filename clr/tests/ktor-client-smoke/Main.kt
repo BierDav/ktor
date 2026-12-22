@@ -3,6 +3,7 @@ import io.ktor.client.call.*
 import io.ktor.client.network.sockets.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.auth.*
+import io.ktor.client.plugins.cache.HttpCache
 import io.ktor.client.plugins.auth.providers.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.plugins.logging.*
@@ -11,9 +12,11 @@ import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.http.cio.*
 import io.ktor.http.content.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.utils.io.*
+import io.ktor.utils.io.charsets.*
 import io.ktor.utils.io.core.*
 import io.ktor.websocket.*
 import kotlinx.coroutines.*
@@ -358,6 +361,51 @@ fun main() = runBlocking {
             session.cancelAndJoin()
             true
         }
+    }
+
+    check("Multipart response") {
+        val data = client.get("$base/multipart").body<MultiPartData>()
+        val parts = ArrayList<String>()
+        while (true) {
+            val part = data.readPart() ?: break
+            parts += when (part) {
+                is PartData.FormItem -> "${part.name}=${part.value}"
+                is PartData.FileItem -> "${part.name}/${part.originalFileName}/${part.contentType}=${part.provider().readRemaining().readText()}"
+                else -> "other"
+            }
+            part.dispose()
+        }
+        same(parts, listOf("title=héllo", "file/a.txt/text/plain=file text"))
+    }
+    check("HTTP/1 parser") {
+        val headers = (1..40).joinToString("") { "X-Header-$it: value $it\r\n" }
+        val request = parseRequest(ByteReadChannel("GET /path?q=1 HTTP/1.1\r\nHost: example.com\r\n$headers\r\n"))!!
+        val response = parseResponse(ByteReadChannel("HTTP/1.1 404 Not Found\r\n$headers\r\n"))!!
+        val only = parseHeaders(ByteReadChannel("$headers\r\n"))
+        same(
+            listOf(request.method, request.uri.toString(), request.version.toString(), request.headers["Host"].toString(), request.headers["X-Header-40"].toString(),
+                response.status, response.statusText.toString(), response.headers["x-header-1"].toString(), only["X-Header-17"].toString(), only["missing"]),
+            listOf(HttpMethod.Get, "/path?q=1", "HTTP/1.1", "example.com", "value 40", 404, "Not Found", "value 1", "value 17", null),
+        )
+    }
+    check("HttpCache revalidates") {
+        val caching = HttpClient { install(HttpCache) }
+        val texts = (1..3).map { caching.get("$base/cached").bodyAsText() }
+        caching.close()
+        same(texts to server.requests.ToArray().count { it == "revalidated" }, listOf("cached text", "cached text", "cached text") to 2)
+    }
+    check("Encoding a CharSequence that is not a String") {
+        val text = StringBuilder("<héllo €>")
+        val slice = object : CharSequence {
+            override val length = 7
+            override fun get(index: Int) = text[index + 1]
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.substring(startIndex + 1, endIndex + 1)
+            override fun toString() = text.substring(1, 8)
+        }
+        val encoder = Charsets.UTF_8.newEncoder()
+        val whole = encoder.encode(slice, 0, slice.length).readByteArray().decodeToString()
+        val latin = Charsets.ISO_8859_1.newEncoder().encode(slice, 1, 5).readByteArray().map { it.toInt() and 0xff }
+        same(listOf(whole, encoder.encode(slice, 1, 3).readByteArray().decodeToString(), latin), listOf("héllo €", "él", listOf(0xe9, 0x6c, 0x6c, 0x6f)))
     }
 
     check("Logging") { log.ToArray().let { lines -> same(lines.any { it.contains("/hello") && it.contains("REQUEST") } && lines.any { it.contains("RESPONSE") }, true) } }

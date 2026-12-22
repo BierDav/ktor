@@ -60,6 +60,16 @@ finds these patterns in the compiler's input, and CI fails on them.
     parameters, headers and form fields convert booleans themselves (`toText`). Logs and other text are unchanged.
 17. **`for (x in f { ... })` over an array** that a generic inline function returns stops bir2cir ("Field has no
     value"): `SystemFileSystem.list`. The array comes from a function of its own.
+18. **A class that implements `Appendable`** does not load: `Appendable` is the sealed class `System.Text.StringBuilder`.
+    Passing such a class as an `Appendable` compiles to invalid code. This broke the whole HTTP/1 parser of ktor-http-cio,
+    which multipart responses use.
+19. **`dst.writeString(charSequence, from, to)`** calls the overload for `String` with whatever the `CharSequence` is.
+20. **`runCatching { return x }.getOrDefault(y)`** has the type `Result<Nothing>` and becomes an invalid method call
+    (`etagMatches`, used by `HttpCache`).
+21. **`map?.get(k)` and other `?.` calls that return a nullable number or Boolean from generic code** give a wrong value.
+    `val r: Long? = map?.get(k)` is wrong, too. `if (map == null) null else map.get(k)` works. No site in ktor.
+
+`scripts/check-il.py` runs ILVerify over the packages. It finds 3, 8 and 18 to 21, and CI fails on any finding.
 
 To see 10 and 11 at 7108e4a09, first apply the later fixes for `PartData` (9); ktor-http does not compile before that.
 
