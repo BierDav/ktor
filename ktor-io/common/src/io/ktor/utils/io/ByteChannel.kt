@@ -94,13 +94,12 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
         rethrowCloseCauseIfNeeded()
         if (_readBuffer.size >= min) return true
 
-        // DotKt: explicit Long arithmetic; DotKt 0.9.37 miscompiles the mixed Int/Long comparison of
-        // a captured Int in this closure (InvalidCastException: Int64 to Int32).
-        val minBytes = min.toLong()
-        // DotKt: lambda instead of Slot::Read; DotKt 0.9.37 emits the constructor reference outside
+        // DotKt: the Long comes first; DotKt 0.9.41 gives `Int + Long` inside a comparison the type Int
+        // (InvalidCastException: Int64 to Int32).
+        // DotKt: lambda instead of Slot::Read; DotKt 0.9.41 emits the constructor reference outside
         // ByteChannel, where the private class's constructor is inaccessible (MethodAccessException).
         sleepWhile({ Slot.Read(it) }) {
-            flushBufferSize.toLong() + _readBuffer.size < minBytes && _closedCause.value == null
+            _readBuffer.size + flushBufferSize < min && _closedCause.value == null
         }
         rethrowCloseCauseIfNeeded()
 
@@ -129,7 +128,7 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
         flushWriteBuffer()
         if (hasFreeSpace) return
 
-        // DotKt: lambda instead of Slot::Write; DotKt 0.9.37 emits the constructor reference outside
+        // DotKt: lambda instead of Slot::Write; DotKt 0.9.41 emits the constructor reference outside
         // ByteChannel, where the private class's constructor is inaccessible (MethodAccessException).
         sleepWhile({ Slot.Write(it) }) {
             !hasFreeSpace && _closedCause.value == null
@@ -198,7 +197,7 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
 
     override fun toString(): String = "ByteChannel[${hashCode()}]"
 
-    // DotKt: neither inline nor reified; DotKt 0.9.37's IL emitter fails on the closure below when it
+    // DotKt: neither inline nor reified; DotKt 0.9.41's IL emitter fails on the closure below when it
     // is inlined into a suspend state machine ("unresolved CIR type generic parameter").
     // trySuspend compares task classes instead of using a reified type.
     private suspend fun sleepWhile(
@@ -206,7 +205,7 @@ public class ByteChannel(public override val autoFlush: Boolean = false) : ByteR
         shouldSleep: () -> Boolean
     ) {
         while (shouldSleep()) {
-            // DotKt: through a non-inline helper; DotKt 0.9.37 cannot splice suspendCancellableCoroutine
+            // DotKt: through a non-inline helper; DotKt 0.9.41 cannot splice suspendCancellableCoroutine
             // with this capturing lambda literal ("non-invoke position ... MC:stray-local").
             suspendCancellable { continuation ->
                 trySuspend(createTask(continuation), shouldSleep)

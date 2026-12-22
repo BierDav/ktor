@@ -1,15 +1,18 @@
 <Project Sdk="DotKt.Sdk">
-  <!-- HttpClient(Dotnet) with Logging, Auth and HttpTimeout against a local System.Net.HttpListener. -->
+  <!-- HttpClient { } (default engine) with ContentNegotiation, HttpTimeout, WebSockets, Auth and Logging against a
+       local System.Net.HttpListener. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <DotKtKotcOptions>$(DotKtKtorKotcOptions)</DotKtKotcOptions>
   </PropertyGroup>
   <Import Project="../../eng/Serialization.targets" />
   <ItemGroup>
-    <ProjectReference Include="../../src/KtorClientDotnetEngine/KtorClientDotnetEngine.ktproj" />
-    <ProjectReference Include="../../src/KtorClientDotnet/KtorClientDotnet.ktproj" />
     <ProjectReference Include="../../src/KtorClientCore/KtorClientCore.ktproj" />
     <ProjectReference Include="../../src/KtorClientAuth/KtorClientAuth.ktproj" />
+    <ProjectReference Include="../../src/KtorClientContentNegotiation/KtorClientContentNegotiation.ktproj" />
+    <ProjectReference Include="../../src/KtorSerializationKotlinxJson/KtorSerializationKotlinxJson.ktproj" />
+    <ProjectReference Include="../../src/KtorSerialization/KtorSerialization.ktproj" />
+    <ProjectReference Include="../../src/KtorWebsockets/KtorWebsockets.ktproj" />
     <ProjectReference Include="../../src/KtorClientLogging/KtorClientLogging.ktproj" />
     <ProjectReference Include="../../src/KtorHttp/KtorHttp.ktproj" />
     <ProjectReference Include="../../src/KtorUtils/KtorUtils.ktproj" />

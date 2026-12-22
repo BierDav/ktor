@@ -1,34 +1,23 @@
 #!/usr/bin/env bash
-# Builds the CLR projects in dependency order, continuing past failures so CI shows every
-# project's errors; extra arguments go to dotnet build. Logs: artifacts/logs/<project>.log,
-# error summary: artifacts/logs/summary.md (also appended to the GitHub job summary).
+# Builds every CLR project and test in one MSBuild session, so independent projects build in parallel, then checks
+# the compiler's input for code that DotKt miscompiles silently. Extra arguments go to dotnet build.
+# Log: artifacts/logs/build.log, error summary: artifacts/logs/summary.md (also in the GitHub job summary).
 set -uo pipefail
 CLR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 "$CLR/scripts/fetch-deps.sh" || exit 1
 cd "$CLR"
 mkdir -p artifacts/logs
-summary=artifacts/logs/summary.md
-: > "$summary"
 status=0
-for project in KotlinxIoBytestring KotlinxIo KtorIo KtorClientDotnet KtorUtils KtorHttp KtorEvents KtorHttpCio KtorWebsockets KtorSerialization KtorWebsocketSerialization KtorSse KtorClientCore KtorClientContentNegotiation KtorClientAuth KtorClientLogging KtorClientDotnetEngine; do
-  echo "::group::$project"
-  dotnet build "$CLR/src/$project/$project.ktproj" --configuration Release "$@" 2>&1 | tee "artifacts/logs/$project.log"
-  rc=${PIPESTATUS[0]}
-  echo "::endgroup::"
-  if [ "$rc" -eq 0 ]; then
-    echo "- ✅ $project" >> "$summary"
-  else
-    status=1
-    echo "::error::$project failed"
-    {
-      echo "- ❌ $project"
-      echo '  ```'
-      grep -E ': error ' "artifacts/logs/$project.log" | grep -v 'MSB3073' \
-        | sed -E 's/^ +//; s#'"$CLR"'/##g; s#/home/runner/work/ktor/ktor/##g; s/ \[[^]]*\.ktproj\]$//' \
-        | sort -u | head -60 | sed 's/^/  /'
-      echo '  ```'
-    } >> "$summary"
-  fi
-done
-[ -n "${GITHUB_STEP_SUMMARY:-}" ] && { echo "## CLR build"; cat "$summary"; } >> "$GITHUB_STEP_SUMMARY"
+dotnet build Build.proj -t:RestoreAll -p:Configuration=Release "$@" || exit 1
+dotnet build Build.proj -p:Configuration=Release -p:DotKtBirFormat=json "$@" 2>&1 | tee artifacts/logs/build.log || status=1
+python3 scripts/find-dotkt-bugs.py artifacts/obj 2>&1 | sed "s#$(dirname "$CLR")/##" | tee artifacts/logs/dotkt-bugs.log || status=1
+{
+  echo "## CLR build"
+  echo '```'
+  grep -E ': error |bir2cir: bir2cir|bir2cir: [a-z ]*: |ilemit: ' artifacts/logs/build.log | grep -v MSB3073 \
+    | sed -E 's#'"$(dirname "$CLR")"'/##g; s/ \[[^]]*\.ktproj\]$//' | sort -u | head -80
+  cat artifacts/logs/dotkt-bugs.log
+  echo '```'
+} | tee artifacts/logs/summary.md
+[ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat artifacts/logs/summary.md >> "$GITHUB_STEP_SUMMARY"
 exit $status

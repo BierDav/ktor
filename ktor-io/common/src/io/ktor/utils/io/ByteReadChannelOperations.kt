@@ -385,7 +385,8 @@ public suspend fun ByteReadChannel.readPacket(packet: Int): Source {
         if (readBuffer.exhausted()) awaitContent()
         if (isClosedForRead) break
 
-        if (readBuffer.remaining > packet - result.size) {
+        // DotKt: no `Int - Long` here; DotKt 0.9.41 gives it the type Int inside a comparison.
+        if (readBuffer.remaining + result.size > packet) {
             readBuffer.readTo(result, packet - result.size)
         } else {
             readBuffer.transferTo(result)
@@ -850,8 +851,7 @@ public suspend inline fun ByteReadChannel.read(crossinline block: suspend (ByteA
     if (readBuffer.exhausted()) awaitContent()
     if (isClosedForRead) return -1
 
-    // DotKt: initialized, as kotlinx-io's callsInPlace contract is not visible across CLR assemblies.
-    var result = 0
+    var result: Int
     UnsafeBufferOperations.readFromHead(readBuffer.buffer) { array, start, endExclusive ->
         result = block(array, start, endExclusive)
         result

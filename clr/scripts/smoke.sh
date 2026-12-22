@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the smoke tests; output also goes to artifacts/logs/smoke-<name>.log and the job summary.
+# Runs the tests that build.sh built; output also goes to artifacts/logs/smoke-<name>.log and the job summary.
 set -uo pipefail
 CLR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$CLR"
@@ -9,7 +9,7 @@ for t in tests/*/; do
   name="$(basename "$t")"
   [ -f "$t/$name.ktproj" ] || continue
   echo "== $name"
-  timeout 600 dotnet run --project "$t/$name.ktproj" --configuration Release 2>&1 | tee "artifacts/logs/smoke-$name.log"
+  timeout 600 dotnet run --no-build --project "$t/$name.ktproj" --configuration Release 2>&1 | tee "artifacts/logs/smoke-$name.log"
   rc=${PIPESTATUS[0]}
   [ "$rc" -eq 0 ] || status=1
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

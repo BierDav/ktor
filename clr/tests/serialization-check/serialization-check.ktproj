@@ -1,0 +1,9 @@
+<Project Sdk="DotKt.Sdk">
+  <!-- Checks that DotKtX.Serialization.{Core,Json} cover what ktor's JSON converter and an app on top of it use:
+       generic serializers, open polymorphism through a SerializersModule, and the JsonElement tree. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DotKtKotcOptions>-opt-in=kotlinx.serialization.ExperimentalSerializationApi</DotKtKotcOptions>
+  </PropertyGroup>
+  <Import Project="../../eng/Serialization.targets" />
+</Project>
