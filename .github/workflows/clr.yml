@@ -37,6 +37,8 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
       - name: Build
         run: ./scripts/build.sh -p:VersionSuffixCi=${{ github.run_number }}
+      - name: Verify the compiled code
+        run: python3 scripts/check-il.py artifacts/bin/ktor-client-smoke/Release/net10.0/DotKtX.{Io,Kotlinx}*.dll
       - name: Smoke test
         if: always()
         run: ./scripts/smoke.sh

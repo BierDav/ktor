@@ -18,6 +18,10 @@
     <RdXmlFile Include="$(KotlinRoots)" />
     <TrimmerRootAssembly Include="$(KotlinRootAssemblies.Split('+'))" Condition="'$(KotlinRootAssemblies)' != ''" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- ilc 11.0.0 crashes on comparing maps with reference-type keys or values (dotnet/runtime#136073). -->
+    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="11.0.1" />
+  </ItemGroup>
   <Target Name="WriteHost" BeforeTargets="CoreCompile">
     <WriteLinesToFile File="$(MainFile)" Lines="$(KotlinMain).main()%3B" Overwrite="true" />
     <ItemGroup><Compile Include="$(MainFile)" /></ItemGroup>

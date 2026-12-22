@@ -163,11 +163,14 @@ internal enum class ValidateStatus {
 }
 
 internal fun etagMatches(cachedEtag: String, validationEtag: String): Boolean =
-    runCatching {
+    // DotKt: runCatching with a return in it has the type Result<Nothing>, and getOrDefault on that is invalid code.
+    try {
         val cached = EntityTagVersion.parseSingle(cachedEtag)
         val validation = EntityTagVersion.parseSingle(validationEtag)
-        return cached.noneMatch(listOf(validation)) == VersionCheckResult.NOT_MODIFIED
-    }.getOrDefault(false)
+        cached.noneMatch(listOf(validation)) == VersionCheckResult.NOT_MODIFIED
+    } catch (_: Throwable) {
+        false
+    }
 
 internal fun HttpCacheEntry.withFreshenedMetadata(
     expires: GMTDate,
