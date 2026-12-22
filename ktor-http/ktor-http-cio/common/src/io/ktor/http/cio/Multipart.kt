@@ -248,24 +248,7 @@ private fun CoroutineScope.parseMultipart(
         val part = MultipartEvent.MultipartPart(headers, body)
         send(part)
 
-        var headersMap: HttpHeadersMap? = null
-        try {
-            headersMap = parsePartHeadersImpl(countedInput)
-            if (!headers.complete(headersMap)) {
-                headersMap.release()
-                throw CancellationException(
-                    "Multipart processing has been cancelled"
-                )
-            }
-            parsePartBodyImpl(boundaryPrefixed, countedInput, body, headersMap, maxPartSize)
-            body.close()
-        } catch (cause: Throwable) {
-            if (headers.completeExceptionally(cause)) {
-                headersMap?.release()
-            }
-            body.close(cause)
-            throw cause
-        }
+        parsePart(boundaryPrefixed, countedInput, headers, body, maxPartSize)
     }
 
     // Can be followed by two carriage returns
@@ -284,6 +267,34 @@ private fun CoroutineScope.parseMultipart(
         if (!epilogueContent.exhausted()) {
             send(MultipartEvent.Epilogue(epilogueContent))
         }
+    }
+}
+
+// DotKt: a function, because a suspend call in a `try` in a loop runs only once.
+private suspend fun parsePart(
+    boundaryPrefixed: ByteString,
+    countedInput: CountedByteReadChannel,
+    headers: CompletableDeferred<HttpHeadersMap>,
+    body: ByteChannel,
+    maxPartSize: Long
+) {
+    var headersMap: HttpHeadersMap? = null
+    try {
+        headersMap = parsePartHeadersImpl(countedInput)
+        if (!headers.complete(headersMap)) {
+            headersMap.release()
+            throw CancellationException(
+                "Multipart processing has been cancelled"
+            )
+        }
+        parsePartBodyImpl(boundaryPrefixed, countedInput, body, headersMap, maxPartSize)
+        body.close()
+    } catch (cause: Throwable) {
+        if (headers.completeExceptionally(cause)) {
+            headersMap?.release()
+        }
+        body.close(cause)
+        throw cause
     }
 }
 

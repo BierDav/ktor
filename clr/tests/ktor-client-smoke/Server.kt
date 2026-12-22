@@ -102,7 +102,7 @@ class TestServer(private val scope: CoroutineScope) {
             var size = 0
             var text: Boolean
             while (true) {
-                val result = socket.ReceiveAsync(ArraySegment(buffer.asUByteArray(), size, buffer.size - size), CancellationToken.None).await()
+                val result = socket.ReceiveAsync(buffer.segment(size, buffer.size - size), CancellationToken.None).await()
                 if (result.MessageType == WebSocketMessageType.Close) {
                     requests.Enqueue("socket closed: ${socket.CloseStatusDescription}")
                     socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None).await()
@@ -117,7 +117,7 @@ class TestServer(private val scope: CoroutineScope) {
                 return
             }
             val type = if (text) WebSocketMessageType.Text else WebSocketMessageType.Binary
-            socket.SendAsync(ArraySegment(buffer.asUByteArray(), 0, size), type, true, CancellationToken.None).await()
+            socket.SendAsync(buffer.segment(0, size), type, true, CancellationToken.None).await()
         }
     }
 
@@ -142,3 +142,6 @@ private class Counter {
     private var value = 0
     fun next(): Int = ++value
 }
+
+@Suppress("UNCHECKED_CAST")
+private fun ByteArray.segment(offset: Int, size: Int): ArraySegment<UByte> = ArraySegment(asUByteArray() as Any as Array<UByte>, offset, size)

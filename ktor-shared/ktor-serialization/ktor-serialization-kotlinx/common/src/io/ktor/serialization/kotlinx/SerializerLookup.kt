@@ -20,6 +20,10 @@ import kotlin.reflect.KType
 @InternalSerializationApi
 @ExperimentalSerializationApi
 public fun SerializersModule.serializerForTypeInfo(typeInfo: TypeInfo): KSerializer<*> {
+    // DotKt: Any gets the serializer of Nothing instead of none. Without this, guessSerializer never gets its turn.
+    if (typeInfo.type == Any::class && getContextual(Any::class) == null) {
+        throw SerializationException("Serializer for class 'Any' is not found.")
+    }
     val module = this
     val serializer = typeInfo.kotlinType
         ?.let { type ->

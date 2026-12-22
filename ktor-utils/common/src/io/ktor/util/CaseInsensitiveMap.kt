@@ -388,7 +388,7 @@ public class CaseInsensitiveMap<Value : Any> : MutableMap<String, Value> {
                     val idx = insertionOrder[orderIndex]
                     lastKey = keyStorage[idx]!!
                     @Suppress("UNCHECKED_CAST")
-                    val entry = MapEntry(lastKey!!, valueStorage[idx] as Value)
+                    val entry = entry(lastKey!!, valueStorage[idx] as Value)
                     orderIndex++
                     advance()
                     return entry
@@ -402,17 +402,24 @@ public class CaseInsensitiveMap<Value : Any> : MutableMap<String, Value> {
             }
     }
 
-    private inner class MapEntry(
-        override val key: String,
-        private var _value: Value,
-    ) : MutableMap.MutableEntry<String, Value> {
-        override val value: Value get() = _value
-
-        override fun setValue(newValue: Value): Value {
-            val old = _value
-            _value = newValue
+    private fun entry(key: String, value: Value): MutableMap.MutableEntry<String, Value> =
+        MapEntry(key, value) { newValue ->
             val index = findIndex(key)
             if (index >= 0) valueStorage[index] = newValue
+        }
+
+    // DotKt: generic in the key too; a class that implements MutableEntry<String, Value> does not load.
+    private class MapEntry<K, V : Any>(
+        override val key: K,
+        private var _value: V,
+        private val store: (V) -> Unit,
+    ) : MutableMap.MutableEntry<K, V> {
+        override val value: V get() = _value
+
+        override fun setValue(newValue: V): V {
+            val old = _value
+            _value = newValue
+            store(newValue)
             return old
         }
 

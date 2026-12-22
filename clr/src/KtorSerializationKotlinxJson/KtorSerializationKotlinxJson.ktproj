@@ -12,11 +12,12 @@
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <DotKtKotcOptions>$(DotKtKtorKotcOptions)</DotKtKotcOptions>
     <_Src>$(KtorRoot)ktor-shared/ktor-serialization/ktor-serialization-kotlinx/</_Src>
+    <!-- Needs kotlinx-serialization-json-io. -->
+    <_JsonIo>$(_Src)ktor-serialization-kotlinx-json/common/src/io/ktor/serialization/kotlinx/json/ExperimentalJsonConverter.kt</_JsonIo>
   </PropertyGroup>
   <ItemGroup>
-    <KotlinCompile Include="$(_Src)common/src/**/*.kt;$(_Src)ktor-serialization-kotlinx-json/common/src/**/*.kt" />
-    <DotKtCommon Include="$(_Src)common/src/**/*.kt;$(_Src)ktor-serialization-kotlinx-json/common/src/**/*.kt" />
-
+    <KotlinCompile Include="$(_Src)common/src/**/*.kt;$(_Src)ktor-serialization-kotlinx-json/common/src/**/*.kt" Exclude="$(_JsonIo)" />
+    <DotKtCommon Include="$(_Src)common/src/**/*.kt;$(_Src)ktor-serialization-kotlinx-json/common/src/**/*.kt" Exclude="$(_JsonIo)" />
   </ItemGroup>
   <Import Project="../../eng/Serialization.targets" />
   <ItemGroup>

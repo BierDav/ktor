@@ -130,9 +130,7 @@ public class MultiPartFormDataContent(
 
                 when (part) {
                     is PreparedPart.InputPart -> {
-                        part.provider().use { input ->
-                            input.copyTo(channel)
-                        }
+                        part.copyTo(channel)
                     }
 
                     is PreparedPart.ChannelPart -> {
@@ -170,4 +168,9 @@ private sealed class PreparedPart(val headers: ByteArray, val size: Long?) {
 
 private suspend fun Input.copyTo(channel: ByteWriteChannel) {
     channel.writePacket(this)
+}
+
+// DotKt: a function, because a suspend call in `use` in a loop runs only once.
+private suspend fun PreparedPart.InputPart.copyTo(channel: ByteWriteChannel) {
+    provider().use { input -> input.copyTo(channel) }
 }

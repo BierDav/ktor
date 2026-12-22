@@ -10,6 +10,9 @@ import io.ktor.utils.io.core.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
+// DotKt: a constant; DotKt 0.9.41 cannot compile a suspend lambda in the arguments of this(...) or super(...).
+private val NO_RELEASE: suspend () -> Unit = {}
+
 /**
  * Represents a multipart/form-data entry. Could be a [FormItem] or [FileItem].
  *
@@ -36,14 +39,14 @@ public sealed class PartData(
         public val value: String,
         dispose: () -> Unit,
         partHeaders: Headers,
-        release: suspend () -> Unit = {},
+        release: suspend () -> Unit = NO_RELEASE,
     ) : PartData(dispose, partHeaders, release) {
         @Deprecated("Binary compatibility", level = DeprecationLevel.HIDDEN)
         public constructor(
             value: String,
             dispose: () -> Unit,
             partHeaders: Headers
-        ) : this(value, dispose, partHeaders, {})
+        ) : this(value, dispose, partHeaders, NO_RELEASE)
     }
 
     /**
@@ -58,14 +61,14 @@ public sealed class PartData(
         public val provider: () -> ByteReadChannel,
         dispose: () -> Unit,
         partHeaders: Headers,
-        release: suspend () -> Unit = {},
+        release: suspend () -> Unit = NO_RELEASE,
     ) : PartData(dispose, partHeaders, release) {
         @Deprecated("Binary compatability", level = DeprecationLevel.HIDDEN)
         public constructor(
             provider: () -> ByteReadChannel,
             dispose: () -> Unit,
             partHeaders: Headers
-        ) : this(provider, dispose, partHeaders, {})
+        ) : this(provider, dispose, partHeaders, NO_RELEASE)
 
         /**
          * Original file name if present
@@ -87,14 +90,14 @@ public sealed class PartData(
         public val provider: () -> Input,
         dispose: () -> Unit,
         partHeaders: Headers,
-        release: suspend () -> Unit = {},
+        release: suspend () -> Unit = NO_RELEASE,
     ) : PartData(dispose, partHeaders, release) {
         @Deprecated("Binary compatability", level = DeprecationLevel.HIDDEN)
         public constructor(
             provider: () -> Input,
             dispose: () -> Unit,
             partHeaders: Headers
-        ) : this(provider, dispose, partHeaders, {})
+        ) : this(provider, dispose, partHeaders, NO_RELEASE)
     }
 
     /**
@@ -107,7 +110,7 @@ public sealed class PartData(
     public class BinaryChannelItem(
         public val provider: () -> ByteReadChannel,
         partHeaders: Headers,
-    ) : PartData({}, partHeaders, {})
+    ) : PartData({}, partHeaders, NO_RELEASE)
 
     /**
      * Parsed `Content-Disposition` header or `null` if missing.
