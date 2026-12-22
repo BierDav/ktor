@@ -19,9 +19,9 @@
 
     <DotKtXKtorVersion>3.6.2-clr.0.1.0</DotKtXKtorVersion>
     <DotKtXKotlinxIoVersion>0.9.3-clr.0.1.0</DotKtXKotlinxIoVersion>
-    <DotKtXAtomicFUVersion>[0.9.22-bierdav.5]</DotKtXAtomicFUVersion>
-    <DotKtXCoroutinesVersion>[0.9.20-bierdav.5]</DotKtXCoroutinesVersion>
-    <DotKtXSerializationVersion>[0.1.1-bierdav.5]</DotKtXSerializationVersion>
+    <DotKtXAtomicFUVersion>[0.9.22-bierdav.6]</DotKtXAtomicFUVersion>
+    <DotKtXCoroutinesVersion>[0.9.20-bierdav.6]</DotKtXCoroutinesVersion>
+    <DotKtXSerializationVersion>[0.1.1-bierdav.6]</DotKtXSerializationVersion>
     <DotKtCommonOptIns>-Xexpect-actual-classes -Xreturn-value-checker=check -opt-in=kotlin.ExperimentalMultiplatform -opt-in=kotlin.contracts.ExperimentalContracts -opt-in=kotlin.ExperimentalStdlibApi</DotKtCommonOptIns>
     <DotKtKtorKotcOptions>$(DotKtCommonOptIns) -opt-in=kotlinx.io.InternalIoApi -opt-in=kotlinx.io.unsafe.UnsafeIoApi -opt-in=io.ktor.utils.io.InternalAPI -opt-in=kotlinx.serialization.ExperimentalSerializationApi</DotKtKtorKotcOptions>
   </PropertyGroup>
