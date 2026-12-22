@@ -39,6 +39,8 @@ jobs:
         run: ./scripts/build.sh -p:VersionSuffixCi=${{ github.run_number }}
       - name: Verify the compiled code
         run: python3 scripts/check-il.py artifacts/bin/ktor-client-smoke/Release/net10.0/DotKtX.{Io,Kotlinx}*.dll
+      - name: Load every type and run every static initializer
+        run: timeout 180 dotnet run --file scripts/load-types.cs -- artifacts/bin/ktor-client-smoke/Release/net10.0/DotKtX.{Io,Kotlinx}*.dll
       - name: Smoke test
         if: always()
         run: ./scripts/smoke.sh
