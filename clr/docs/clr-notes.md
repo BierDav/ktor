@@ -68,8 +68,17 @@ finds these patterns in the compiler's input, and CI fails on them.
     (`etagMatches`, used by `HttpCache`).
 21. **`map?.get(k)` and other `?.` calls that return a nullable number or Boolean from generic code** give a wrong value.
     `val r: Long? = map?.get(k)` is wrong, too. `if (map == null) null else map.get(k)` works. No site in ktor.
+22. **An expression that can leave a `for` loop runs once, before the loop**, in a suspend function that suspends and in
+    any suspend lambda. It needs a `for` over an `IntRange`, `downTo` or an array, or `repeat`, without a suspend call in
+    its body, and an expression such as `x ?: return`, `x!!`, `x ?: error("")`, `require(..)`, an exhaustive `when` used
+    as a value, or `run { if (c) return@run a; b }`. If it uses the loop variable, the build fails. Separate statements
+    (`if (x == null) return`), `while` and `for` over a `List` are right. No site in ktor.
+23. **The same expressions run before the operands to their left**, also without a loop: `f(a(), b() ?: return)` calls
+    `b()` first, and so does a suspend call. Reported as `look`, because it only matters if the order does. The sites in
+    ktor only read properties or create an independent object first.
 
-`scripts/check-il.py` runs ILVerify over the packages. It finds 3, 8 and 18 to 21, and CI fails on any finding.
+`scripts/find-dotkt-bugs.py` also finds 22 and 23, which ILVerify cannot see. `scripts/check-il.py` runs ILVerify over the
+packages. It finds 3, 8 and 18 to 21, and CI fails on any finding.
 
 To see 10 and 11 at 7108e4a09, first apply the later fixes for `PartData` (9); ktor-http does not compile before that.
 
