@@ -5,6 +5,7 @@
 set -uo pipefail
 CLR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 "$CLR/scripts/fetch-deps.sh" || exit 1
+"$CLR/scripts/gen-files-tests.py" || exit 1
 cd "$CLR"
 mkdir -p artifacts/logs
 status=0

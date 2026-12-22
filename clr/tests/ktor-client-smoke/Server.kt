@@ -60,6 +60,7 @@ class TestServer(private val scope: CoroutineScope) {
             "/chunks" -> chunks(context, count = 5, pauseMillis = 200)
             "/stall" -> chunks(context, count = 2, pauseMillis = 5_000)
             "/large" -> respondBytes(context, 200, largeBody, "application/octet-stream")
+            "/huge" -> huge(context)
             "/socket" -> socket(context)
             "/socket-refused" -> respond(context, 401, "no")
             else -> respond(context, 404, "not found")
@@ -94,6 +95,22 @@ class TestServer(private val scope: CoroutineScope) {
         response.Close()
     }
 
+    /** [HUGE] bytes from one buffer; [hugeSent] says how many the network has taken so far. */
+    private suspend fun huge(context: HttpListenerContext) {
+        hugeSent = 0L
+        val response = context.Response
+        response.ContentLength64 = HUGE
+        val chunk = ByteArray(64 * 1024) { it.toByte() }.asUByteArray()
+        while (hugeSent < HUGE) {
+            response.OutputStream.WriteAsync(chunk, 0, chunk.size).await()
+            hugeSent += chunk.size
+        }
+        response.Close()
+    }
+
+    @kotlin.concurrent.Volatile
+    var hugeSent = 0L
+
     /** Echoes text and binary messages. "close" makes the server close with 1008. */
     private suspend fun socket(context: HttpListenerContext) {
         val socket: WebSocket = context.AcceptWebSocketAsync(null).await().WebSocket
@@ -124,6 +141,7 @@ class TestServer(private val scope: CoroutineScope) {
     private val flaky = Counter()
 
     companion object {
+        const val HUGE: Long = 300L * 1024 * 1024
         val longText = (1..10_000).joinToString("\n") { "line $it" }
         val largeBody = ByteArray(5_000_000) { (it * 31 + it / 251).toByte() }
 
