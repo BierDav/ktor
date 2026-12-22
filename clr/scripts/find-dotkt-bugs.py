@@ -543,6 +543,10 @@ def put(t,args):
     if t.get('t')=='nullable':
         of=put(t.get('of'),args); return of if isinstance(of,dict) and of.get('t')=='nullable' else {**t,'of':of}
     return {a:put(v,args) if isinstance(v,(dict,list)) else v for a,v in t.items()}
+def arguments(m,args):
+    """the type arguments as the code of an imported function numbers them: `$storage1` stands for the second one again"""
+    extra=[re.fullmatch(r'\$storage(\d+)',str(p.get('name'))) for p in (m.get('typeParams') or [])[len(args):]]
+    return args+[args[int(e[1])] if e and int(e[1])<len(args) else None for e in extra]
 def kind(t):
     """(nullable, 'null' | 'value' | 'generic' | 'any' | 'object' | None, name)"""
     if not isinstance(t,dict): return False,None,'?'
@@ -591,7 +595,7 @@ def inside(m,args,foreign):
                 if h and h[0] and (foreign or not (identity(o) or [False])[0]): out.add(h[1])
             if (h:=exchange(o,args)) and (foreign or not exchange(o)): out.add(h)
             if o.get('typeArgs') and (n:=method_of(o)) or foreign and o.get('k')=='callInline' and (n:=payload(o)):
-                out.update(inside(n,put(o.get('typeArgs') or [],args),foreign))
+                out.update(inside(n,arguments(n,put(o.get('typeArgs') or [],args)),foreign))
             for a,v in o.items():
                 if isinstance(v,(dict,list)) and a not in('sty','type','sig','ret'): visit(v,generic)
     visit(m.get('body'),False); return out
@@ -608,7 +612,7 @@ def scan_identity(o,cur):
     if h:=exchange(o): bad.add((*at,'identity',h))
     foreign=k=='callInline' and o.get('declarationId') not in own
     if (o.get('typeArgs') or foreign) and (m:=method_of(o)):
-        for h in inside(m,o.get('typeArgs') or [],foreign): bad.add((*at,'identity',h,'in '+str(o.get('callee') or o.get('method'))))
+        for h in inside(m,arguments(m,o.get('typeArgs') or []),foreign): bad.add((*at,'identity',h,'in '+str(o.get('callee') or o.get('method'))))
     for v in o.values():
         if isinstance(v,(dict,list)): scan_identity(v,cur)
     params.update(before)
