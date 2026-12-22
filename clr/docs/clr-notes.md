@@ -58,6 +58,8 @@ finds these patterns in the compiler's input, and CI fails on them.
     class. `serializerForTypeInfo` now fails for `Any` as on the JVM.
 16. **`Boolean` as text** is .NET's `True` and `False`, in `toString()` and in templates, and `2.0` becomes `2`. Request
     parameters, headers and form fields convert booleans themselves (`toText`). Logs and other text are unchanged.
+17. **`for (x in f { ... })` over an array** that a generic inline function returns stops bir2cir ("Field has no
+    value"): `SystemFileSystem.list`. The array comes from a function of its own.
 
 To see 10 and 11 at 7108e4a09, first apply the later fixes for `PartData` (9); ktor-http does not compile before that.
 
@@ -68,6 +70,16 @@ Left out: `jsonIo` (no port of kotlinx-serialization-json-io) and the converter'
 
 Fixed since 0.9.37, so these workarounds are gone: the missing-return error in kotlinx-io, and `callsInPlace` contracts
 across assemblies (`ByteReadChannel.read`).
+
+## kotlinx.io.files
+
+`FileSystemClr.kt` works on `System.IO`. Where .NET differs from the JVM and native:
+
+- .NET's `IOException` is not kotlinx.io's, so every call is translated.
+- `File.Move` copies between file systems. `atomicMove` uses `File.Replace` and `Directory.Move`, which only rename, and
+  throws `IOException` there, as on native.
+- `File.Exists` is true for a link to nothing, and `FileInfo.Length` is that of the link: both follow the link here.
+- .NET resolves only the last component of a path, so `resolve` follows the links itself.
 
 ## NativeAOT
 
@@ -90,7 +102,7 @@ DotKtX.Coroutines). The default engine needs nothing extra. An app that uses the
 - DotKt's stdlib has no global `synchronized`; ktor-io's `io.ktor.utils.io.locks.synchronized` works.
 - `HttpClient` answers a connect timeout and a cancellation alike, with `OperationCanceledException`. The state of our
   own `CancellationTokenSource` tells them apart.
-- kotlinx-io is not on the DotKt feed; `src/KotlinxIo*` build it from upstream 0.9.3 (`kotlinx.io.files` left out).
+- kotlinx-io is not on the DotKt feed; `src/KotlinxIo*` build it from upstream 0.9.3.
   Its sources need `-Xreturn-value-checker=check`. Segment pooling is off (as on wasm).
 - ktor-io: locks on `System.Threading.Monitor` (atomicfu's CLR `SynchronizedObject` has no `lock()`),
   `DefaultPool` from ktor's posix sources, charsets UTF-8/ISO-8859-1 in Kotlin plus `System.Text.Encoding`.

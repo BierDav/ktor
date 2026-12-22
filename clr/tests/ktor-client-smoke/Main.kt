@@ -191,6 +191,32 @@ fun main() = runBlocking {
             same(offset, TestServer.largeBody.size)
         }
     }
+    check("300 MB body is streamed, not collected") {
+        // Live objects, so garbage that is not collected yet does not count.
+        val before = System.GC.GetTotalMemory(true)
+        var highest = 0L
+        var sentDuringPause = 0L
+        var received = 0L
+        client.prepareGet("$base/huge").execute { response ->
+            val channel = response.bodyAsChannel()
+            val buffer = ByteArray(64 * 1024)
+            var nextSample = 1L
+            while (true) {
+                val read = channel.readAvailable(buffer)
+                if (read < 0) break
+                received += read
+                if (received < nextSample) continue
+                if (nextSample == 1L) {
+                    delay(700)
+                    sentDuringPause = server.hugeSent
+                }
+                highest = maxOf(highest, System.GC.GetTotalMemory(true) - before)
+                nextSample = received + 30_000_000L
+            }
+        }
+        println("300 MB download: at most ${highest / 1024} KB of live memory; the server sent ${sentDuringPause / 1024} KB while the reader paused")
+        if (received != TestServer.HUGE) "received $received" else same(highest < 5_000_000L && sentDuringPause < 30_000_000L, true)
+    }
     check("leaving a streamed response early") { timed(2_000) { same(client.prepareGet("$base/stall").execute { it.status }, HttpStatusCode.OK) } }
     check("50 requests at once") {
         same((1..50).map { async(Dispatchers.Default) { client.get("$base/headers") { header("X-Test", it) }.bodyAsText().substringBefore(" agent") } }.awaitAll(), (1..50).map { "x=$it" })
