@@ -12,10 +12,12 @@ elvis      `a ?: b` with a nullable primitive `a` and a `b` of another type: gar
            Use `if (a != null) a else b`.
 substring  `s.substring(n)` passed directly to a CharSequence parameter, as in s.substring(n).split(' '):
            EntryPointNotFoundException. Put it in a val or use substring(n, s.length).
+sam        A function value or reference passed where a fun interface is expected: InvalidCastException, or an error of
+           bir2cir when the interface is in another assembly. Pass a lambda that calls it: `{ handler(it) }`.
 """
 import json,sys,pathlib
 LOOPERS={'forEach','repeat','map','mapTo','mapNotNull','filter','forEachIndexed','any','all','none','firstOrNull','first','fold','flatMap','onEach','associate','associateWith','consumeEach','sumOf','collect','mapIndexed','firstNotNullOfOrNull','find'}
-TRIERS={'runCatching','use','withLock','withPermit','useInstance','useBuffer','consume','consumeEach','synchronized'}
+TRIERS={'runCatching','use','withLock','withPermit','useInstance','useBuffer','consume','synchronized'}
 PLAIN={'let','also','apply','run','with','takeIf','takeUnless','buildString','buildList','suspendCoroutine','suspendCancellableCoroutine','require','check','requireNotNull','checkNotNull','ifEmpty','orEmpty','getOrElse','lazy','trace','error'}
 hits=set()
 def span(o,cur):
@@ -94,6 +96,15 @@ def static_type(o):
         a,b=static_type(o.get('then')),static_type(o.get('else'))
         return b if a=='never' else a if b in('never',a) else None
     return None
+def is_function(o):
+    """a function value, or a reference to a function; a lambda converted to a fun interface is a newSam instead"""
+    return isinstance(o,dict) and (o.get('k') in('newDelegate','newClosure','newSuspendLambda') or isinstance(o.get('sty'),dict) and o['sty'].get('t')=='fn')
+def is_fun_interface(t):
+    """a named type that a function value cannot have otherwise"""
+    n=tname(t)
+    if n in(None,'nullable None'): return False
+    n=n.replace('nullable ','')
+    return not n.startswith(('kotlin.','System.','java.')) and '$' not in n
 substring_bindings=set()
 def is_substring(o): return isinstance(o,dict) and (o.get('method')=='substring' and len(o.get('args',[]))==2 or o.get('k')=='bindRef' and o.get('id') in substring_bindings)
 def patterns(o,cur):
@@ -116,8 +127,11 @@ def patterns(o,cur):
         if p in PRIMITIVES and e not in(p,'never'): (bad if e else look).add((*at,'elvis',p,'?:',str(e)))
     if isinstance(o.get('sig'),list) and isinstance(o.get('args'),list):
         for t,a in zip(o['sig'],o['args']):
+            if is_function(a) and is_fun_interface(t): bad.add((*at,'sam',str(o.get('method')),str(tname(t))))
             if tname(t) in('kotlin.CharSequence','nullable kotlin.CharSequence') and is_substring(a): bad.add((*at,'substring',str(o.get('method'))))
+    if k=='var' and is_function(o.get('init')) and is_fun_interface(o.get('type')): bad.add((*at,'sam','value',str(tname(o['type']))))
     for b in o.get('bindings') or []:
+        if isinstance(b,dict) and is_function(b.get('expr')) and is_fun_interface(b.get('type')): bad.add((*at,'sam','inlined',str(tname(b['type']))))
         if isinstance(b,dict) and tname(b.get('type'))=='kotlin.CharSequence' and is_substring(b.get('expr')): bad.add((*at,'substring','inlined'))
     for v in o.values(): patterns(v,cur)
 

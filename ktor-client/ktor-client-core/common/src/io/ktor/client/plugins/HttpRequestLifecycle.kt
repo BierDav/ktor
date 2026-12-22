@@ -39,7 +39,8 @@ public val HttpRequestLifecycle: ClientPlugin<Unit> = createClientPlugin("Reques
 public object SetupRequestContext : ClientHook<suspend (HttpRequestBuilder, suspend () -> Unit) -> Unit> {
     override fun install(client: HttpClient, handler: suspend (HttpRequestBuilder, suspend () -> Unit) -> Unit) {
         client.requestPipeline.intercept(HttpRequestPipeline.Before) {
-            handler(context, ::proceed)
+            // DotKt: a lambda, because `::proceed` stops bir2cir.
+            handler(context) { proceed() }
         }
     }
 }

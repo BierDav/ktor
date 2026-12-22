@@ -156,11 +156,12 @@ public val HttpTimeout: ClientPlugin<HttpTimeoutConfig> = createClientPlugin(
         }
 
         configuration?.apply {
-            this.connectTimeoutMillis = this.connectTimeoutMillis ?: connectTimeoutMillis
-            this.socketTimeoutMillis = this.socketTimeoutMillis ?: socketTimeoutMillis
+            // DotKt: no `Long? ?: other type` in this file, which it compiles wrongly.
+            if (this.connectTimeoutMillis == null) this.connectTimeoutMillis = connectTimeoutMillis
+            if (this.socketTimeoutMillis == null) this.socketTimeoutMillis = socketTimeoutMillis
 
             if (supportsRequestTimeout) {
-                this.requestTimeoutMillis = this.requestTimeoutMillis ?: requestTimeoutMillis
+                if (this.requestTimeoutMillis == null) this.requestTimeoutMillis = requestTimeoutMillis
                 applyRequestTimeout(request, this.requestTimeoutMillis)
             }
         }
@@ -211,7 +212,7 @@ public class HttpRequestTimeoutException(
     private val url: String,
     private val timeoutMillis: Long?,
     cause: Throwable? = null
-) : IOException("Request timeout has expired [url=$url, request_timeout=${timeoutMillis ?: "unknown"} ms]", cause),
+) : IOException("Request timeout has expired [url=$url, request_timeout=${timeoutMillis?.toString() ?: "unknown"} ms]", cause),
     CopyableThrowable<HttpRequestTimeoutException> {
 
     public constructor(request: HttpRequestBuilder) : this(
@@ -240,7 +241,7 @@ public fun ConnectTimeoutException(
     cause: Throwable? = null
 ): ConnectTimeoutException = ConnectTimeoutException(
     "Connect timeout has expired [url=${request.url}, " +
-        "connect_timeout=${request.getCapabilityOrNull(HttpTimeoutCapability)?.connectTimeoutMillis ?: "unknown"} ms]",
+        "connect_timeout=${request.getCapabilityOrNull(HttpTimeoutCapability)?.connectTimeoutMillis?.toString() ?: "unknown"} ms]",
     cause
 )
 
@@ -255,7 +256,7 @@ public fun ConnectTimeoutException(
     timeout: Long?,
     cause: Throwable? = null
 ): ConnectTimeoutException = ConnectTimeoutException(
-    "Connect timeout has expired [url=$url, connect_timeout=${timeout ?: "unknown"} ms]",
+    "Connect timeout has expired [url=$url, connect_timeout=${timeout?.toString() ?: "unknown"} ms]",
     cause
 )
 
@@ -271,7 +272,7 @@ public fun SocketTimeoutException(
 ): SocketTimeoutException = SocketTimeoutException(
     "Socket timeout has expired [url=${request.url}, " +
         "socket_timeout=${
-            request.getCapabilityOrNull(HttpTimeoutCapability)?.socketTimeoutMillis ?: "unknown"
+            request.getCapabilityOrNull(HttpTimeoutCapability)?.socketTimeoutMillis?.toString() ?: "unknown"
         }] ms",
     cause
 )

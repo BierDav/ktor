@@ -1,68 +1,88 @@
-# Notes from porting ktor's client to the CLR with DotKt 0.9.37
+# Notes from porting ktor's client to the CLR with DotKt 0.9.41
 
-## State (2026-12-17)
+## The engine
 
-Verified locally with `dotnet build`/`dotnet run` (.NET 10, macOS arm64):
-- `KotlinxIoBytestring`, `KotlinxIo`, `KtorIo`, `KtorClientDotnet` (transport) build.
-- `tests/dotnet-http-smoke`: ktor-io channels (fixed and `writer {}`) pass; GET through
-  `DotnetHttpTransport` against a local `System.Net.HttpListener` passes (status, body streamed into a
-  `ByteReadChannel`, response and content headers). The next request (POST) stalls before the
-  HttpListener sees it: either the second `GetContextAsync().await()` in the server loop or the
-  client's `SendAsync` on the reused connection never completes (not diagnosed yet).
-  **Wave 2 finding (w2-ktor-post, local run, not fixed):** the POST never stalls in the client.
-  The server's accept loop
-  `while (isActive) { val ctx = listener.GetContextAsync().await(); launch { handle(ctx) } }`
-  gets the *same* `GET /hello` context again and again (1003 "accepted GET /hello" lines before the
-  client failed; with `response.KeepAlive = false` 6,206,788 in 150 s). Every re-delivery writes
-  another body into the one connection, so the client fails with "Received an invalid status line:
-  'hello from HttpListenerhello from HttpListener…HTTP/1.1 200 OK'" (this run failed the GET too;
-  wave 1 apparently got the first GET through before the flood). Since keep-alive off changes
-  nothing, the suspect is `GetContextAsync().await()` resuming immediately with a stale result in a
-  loop: DotKtX.Coroutines `Task<T>.await()` on a second `Task<HttpListenerContext>`, or DotKt
-  reusing a suspend-loop local/state slot. Next step: a 10-line repro calling
-  `GetContextAsync()` twice and comparing `ReferenceEquals`/`Task.Id`, then the same loop with
-  `GetContextAsync().Result` on a thread (no `await`) to put the bug in DotKtX.Coroutines or kotc.
-  Local repro: `scripts/fetch-deps.sh` (needs only its kotlinx-io clone; its `gh release download`
-  fails while the API is rate limited), then `dotnet run -c Release` in tests/dotnet-http-smoke.
-- Not yet compiled: ktor-utils and everything above it (projects exist; CI builds them and writes
-  per-project errors to the job summary and to `clr-build-summary.md` on the `ci-clr-dotkt` release).
+`HttpClient { }` needs no engine argument. Kotlin/Native finds engines through an `@EagerInitialization` hook and the
+JVM through ServiceLoader; the CLR has neither. So the engine `Dotnet` (over `System.Net.Http.HttpClient`) is part of
+the ktor-client-core assembly, and `HttpClient { }` refers to it directly when nothing is registered in `engines`.
+A direct reference survives trimming and NativeAOT. JSON is solved the same way: ktor-serialization-kotlinx and its
+`-json` module are one assembly, whose `providers` list names the JSON provider.
 
-## DotKt 0.9.37 bugs hit (with workarounds in upstream sources, marked `// DotKt:`)
+- Redirects and cookies are off in the `SocketsHttpHandler`, because ktor's plugins handle them.
+- The request timeout is `HttpTimeout`'s own: it cancels the call. The connect timeout is
+  `SocketsHttpHandler.ConnectTimeout`, with one `HttpClient` per value. The socket timeout limits each wait for .NET:
+  sending the request up to the response headers, then every read of the body.
+- Request bodies are buffered before they are sent. Streaming them needs a Kotlin subclass of `HttpContent`.
+- WebSockets use `ClientWebSocket`. It has no API for sending a ping, so leave `pingInterval` unset; .NET sends its
+  own keep-alives. WebSocket extensions are not supported.
 
-1. **Missing-return false positive** after an inline call whose lambdas always return non-locally
-   (kotlinx-io `Buffer.indexOf(ByteString)`; patch `patches/kotlinx-io-0.9.3.patch`). Repro:
-   ```kotlin
-   inline fun <T> twice(block: () -> T): T { block(); return block() }
-   fun f(): Long { twice { return 1L } }   // kotc: "missing return statement"
-   ```
-2. **`callsInPlace` contracts are lost across CLR assemblies**: definite assignment inside
-   `UnsafeBufferOperations.readFromHead { }` (kotlinx-io, other assembly) fails with
-   "variable 'result' must be initialized" (`ByteReadChannel.read`).
-3. **bir2cir cannot splice `suspendCancellableCoroutine`** when called with a capturing lambda inside an
-   inline suspend function (`inline splice: ... lambda param '__inls11$block' in a non-invoke position ...
-   MC:stray-local`). Workaround: call it from a non-inline helper.
-4. **ilemit: "unresolved CIR type generic parameter at index 1"** for a closure created inside a
-   reified inline suspend function inlined into a state machine (`ByteChannel.sleepWhile`).
-   Workaround: make the helper non-inline and non-reified.
-5. **Wrong code for a mixed Int/Long comparison in a captured closure**:
-   `{ intProp + longProp < capturedIntParam }` throws `InvalidCastException: Int64 to Int32` at run time
-   (`ByteChannel.awaitContent`). Workaround: convert to Long outside the closure.
-6. **Constructor reference to a private nested class** (`Slot::Read`) is emitted as a top-level
-   synthetic method that cannot access the private constructor (`MethodAccessException`).
-   Workaround: a lambda `{ Slot.Read(it) }`.
-7. `kotlinx.coroutines.CancellationException` and `kotlin.coroutines.cancellation.CancellationException`
-   are reported as ambiguous when both are imported via star imports; import one explicitly.
-8. `IEnumerator<T>.MoveNext()` is not visible (inherited from non-generic `IEnumerator`); iterate .NET
-   `IEnumerable<T>` with Kotlin `for` instead.
+## Lines changed in upstream sources (marked `// DotKt:`)
+
+DotKt 0.9.41 compiles the first five without an error and gets them wrong at run time. `scripts/find-dotkt-bugs.py`
+finds these patterns in the compiler's input, and CI fails on them.
+
+1. **`Int + Long` inside a comparison** gets the type of its left operand (`InvalidCastException`):
+   `ByteChannel.awaitContent`, `ByteReadChannel.readPacket`. The wider operand goes first.
+2. **A suspend call in a `try` in a loop** runs once, and later iterations reuse its result:
+   `ByteReadChannel.copyToBoth`. The whole `try` moved into a suspend function. This bug was also why awaiting
+   `HttpListener.GetContextAsync()` in a loop returned the first request again and again.
+3. **`Long? ?: String`** prints garbage: `contentRangeHeaderValue`.
+4. **`substring(start)` passed directly as a `CharSequence`**: no site in ktor today.
+5. **A reference to the constructor of a private nested class** (`Slot::Read`) is emitted where the constructor is
+   inaccessible (`MethodAccessException`): `ByteChannel`. A lambda works. The script does not look for this one.
+6. **`suspendCancellableCoroutine` with a capturing lambda in an inline suspend function**, and a closure in a reified
+   one, stop bir2cir and ilemit: `ByteChannel.sleepWhile`. The helper is neither inline nor reified.
+7. **The `name` of a function reference** stops bir2cir: `StackWalkingFailedFrame`. It is a literal now.
+8. **A suspend function value converted to a fun interface** stops bir2cir ("SAM conversion has no projected CLR
+   delegate target"): `forEachPart`. A lambda works.
+9. **A suspend lambda in the arguments of `this(...)` or `super(...)`** stops bir2cir ("Unconsumed executable
+   lowering node"): `PartData`. A top-level `val` works.
+
+10. **A reference to a suspend member of a generic class** (`::proceed`) stops bir2cir ("Unconsumed lowering fact on
+    BirCallInstance"). A lambda works. Small repros of this shape compile. The failing original is
+    `ktor-client-core/common/src/io/ktor/client/plugins/HttpRequestLifecycle.kt:42` at 7108e4a09.
+11. **A lambda inside a lambda that a reified inline function inlines into a suspend function** stops ilemit
+    ("unresolved CIR type generic parameter at index 0"). The body moved to a function. Small repros compile here too.
+    The failing original is `ktor-client-core/common/src/io/ktor/client/plugins/websocket/builders.kt:49` at 7108e4a09
+    (`invokeOnClose { }` inside `body<DefaultClientWebSocketSession, Unit> { }`).
+12. **A class that implements `MutableMap.MutableEntry<String, V>`**, one type argument fixed and one generic, does not
+    load ("Method 'get_key' ... does not have an implementation"): `CaseInsensitiveMap`. Generic in both, it works; so
+    does the read-only `Map.Entry<String, V>`.
+13. **`for (entry in ...)` over .NET `KeyValuePair`s** stops ilemit ("matched 0 compile references"): the engine's
+    response headers use `GetEnumerator()`.
+14. **A companion whose initializer calls a function that reads the companion** gets `null` there
+    (`TypeInitializationException`): `HttpStatusCode.allStatusCodes`. On the JVM the fields are static, so it works. The
+    function takes the companion as its receiver now.
+15. **`Any::class.serializer()`** returns the serializer of `Nothing` instead of failing (DotKtX.Serialization 0.1.0). So
+    `setBody(x)` with `x: Any`, as generated clients do it, never got to `guessSerializer`, which looks at the object's
+    class. `serializerForTypeInfo` now fails for `Any` as on the JVM.
+
+To see 10 and 11 at 7108e4a09, first apply the later fixes for `PartData` (9); ktor-http does not compile before that.
+
+Replaced for the CLR instead: ktor-utils' `StackTraceRecover.kt` (`commonShim`), because it calls an internal function
+of kotlinx.coroutines, which another assembly cannot see.
+
+Left out: `jsonIo` (no port of kotlinx-serialization-json-io) and the converter's OpenAPI schemas (for servers).
+
+Fixed since 0.9.37, so these workarounds are gone: the missing-return error in kotlinx-io, and `callsInPlace` contracts
+across assemblies (`ByteReadChannel.read`).
 
 ## Interop facts used
 
 - `kotlin.ByteArray` is `System.SByte[]`; .NET `byte[]` is `UByteArray`. `asUByteArray()` shares storage.
-- `Task`/`Task<T>` are awaited with `.await()`; enums convert with `System.Convert.ToInt32(e as Any)`.
-- kotlinx-io is not on the DotKt feed; `src/KotlinxIo*` build it from upstream 0.9.3 (`kotlinx.io.files`
-  left out). Its sources need `-Xreturn-value-checker=check`. Segment pooling is off (as on wasm).
+  Where .NET wants a `T[]` with `T` = `byte`, cast on: `asUByteArray() as Any as Array<UByte>`.
+- `Task`/`Task<T>` are awaited with `.await()`; enums convert with `System.Convert.ToInt32(e as Any)` and back with
+  `System.Enum.ToObject`.
+- `invokeOnCompletion` runs only once a job has finished. To cancel a pending .NET call, use `onCancelling = true`.
+- DotKt's stdlib has no global `synchronized`; ktor-io's `io.ktor.utils.io.locks.synchronized` works.
+- `HttpClient` answers a connect timeout and a cancellation alike, with `OperationCanceledException`. The state of our
+  own `CancellationTokenSource` tells them apart.
+- kotlinx-io is not on the DotKt feed; `src/KotlinxIo*` build it from upstream 0.9.3 (`kotlinx.io.files` left out).
+  Its sources need `-Xreturn-value-checker=check`. Segment pooling is off (as on wasm).
 - ktor-io: locks on `System.Threading.Monitor` (atomicfu's CLR `SynchronizedObject` has no `lock()`),
   `DefaultPool` from ktor's posix sources, charsets UTF-8/ISO-8859-1 in Kotlin plus `System.Text.Encoding`.
 - ktor's `Platform` has no CLR case; `PlatformUtils.platform` reports `Platform.Native`.
-- The managed `HttpListener` on Unix sends chunk framing that `HttpClient` rejects after `FlushAsync`;
-  the smoke server sets `ContentLength64`.
+- The managed `HttpListener` on Unix sends chunk framing that `HttpClient` rejects after `FlushAsync`; the test server
+  sets `ContentLength64`.
+- `kotlinx.coroutines.CancellationException` and `kotlin.coroutines.cancellation.CancellationException` are reported as
+  ambiguous when both come from star imports; import one explicitly.

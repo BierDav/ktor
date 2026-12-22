@@ -100,7 +100,7 @@ private class DotnetWebSocketSession(
 
     private suspend fun receiveFrames() {
         val buffer = ByteArray(RECEIVE_BUFFER_SIZE)
-        val segment = ArraySegment(buffer.asUByteArray())
+        val segment = buffer.asSegment()
         try {
             while (true) {
                 val result = socket.ReceiveAsync(segment, CancellationToken.None).await()
@@ -153,7 +153,7 @@ private class DotnetWebSocketSession(
     }
 
     private suspend fun send(frame: Frame, type: WebSocketMessageType) {
-        socket.SendAsync(ArraySegment(frame.data.asUByteArray()), type, frame.fin, CancellationToken.None).await()
+        socket.SendAsync(frame.data.asSegment(), type, frame.fin, CancellationToken.None).await()
     }
 
     private suspend fun sendClose(reason: CloseReason?) {
@@ -177,3 +177,7 @@ private class DotnetWebSocketSession(
         const val NO_STATUS = 1005
     }
 }
+
+/** The same storage as a CLR `byte[]`; for the compiler a UByteArray is no Array<UByte>, but at run time it is. */
+@Suppress("UNCHECKED_CAST")
+private fun ByteArray.asSegment(): ArraySegment<UByte> = ArraySegment(asUByteArray() as Any as Array<UByte>)

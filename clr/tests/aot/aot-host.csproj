@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs a Kotlin smoke test as a NativeAOT executable: scripts/aot-smoke.sh passes the test's output directory
+       (KotlinDir), its main class (KotlinMain), the rd.xml files that list what is only reached by
+       reflection (KotlinRoots), and the assemblies whose metadata must stay (KotlinRootAssemblies, separated by +). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Not net10.0: the ilc of .NET 10 crashes on DotKtX.Coroutines. -->
+    <TargetFramework>net11.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <IlcGenerateStackTraceData>true</IlcGenerateStackTraceData>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <MainFile>$(IntermediateOutputPath)Host.cs</MainFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(KotlinDir)/*.dll" Private="true" />
+    <RdXmlFile Include="$(KotlinRoots)" />
+    <TrimmerRootAssembly Include="$(KotlinRootAssemblies.Split('+'))" Condition="'$(KotlinRootAssemblies)' != ''" />
+  </ItemGroup>
+  <Target Name="WriteHost" BeforeTargets="CoreCompile">
+    <WriteLinesToFile File="$(MainFile)" Lines="$(KotlinMain).main()%3B" Overwrite="true" />
+    <ItemGroup><Compile Include="$(MainFile)" /></ItemGroup>
+  </Target>
+</Project>

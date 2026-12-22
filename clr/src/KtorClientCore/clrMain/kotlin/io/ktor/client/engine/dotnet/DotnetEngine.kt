@@ -3,6 +3,7 @@
  */
 package io.ktor.client.engine.dotnet
 
+import io.ktor.client.call.*
 import io.ktor.client.engine.*
 import io.ktor.client.network.sockets.*
 import io.ktor.client.plugins.*
@@ -211,9 +212,12 @@ private fun HttpRequestMessage.addHeader(content: HttpContent?, name: String, va
     if (!Headers.TryAddWithoutValidation(name, value)) content?.Headers?.TryAddWithoutValidation(name, value)
 }
 
-private fun HttpResponseMessage.toHeaders(): Headers = buildHeaders {
+private fun HttpResponseMessage.toHeaders(): Headers = headers {
     for (source in listOf(this@toHeaders.Headers, this@toHeaders.Content.Headers)) {
-        for (entry in source) {
+        // Not `for (entry in source)`: ilemit cannot emit Kotlin's iterator over KeyValuePair.
+        val entries = source.GetEnumerator()
+        while ((entries as System.Collections.IEnumerator).MoveNext()) {
+            val entry = entries.Current
             for (value in entry.Value) append(entry.Key, value)
         }
     }

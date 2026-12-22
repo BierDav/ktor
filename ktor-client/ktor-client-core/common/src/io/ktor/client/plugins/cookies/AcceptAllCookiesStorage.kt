@@ -68,6 +68,9 @@ public class AcceptAllCookiesStorage(private val clock: () -> Long = { getTimeMi
         oldestCookie.value = newOldest
     }
 
-    private fun Cookie.maxAgeOrExpires(createdAt: Long): Long? =
-        maxAge?.let { createdAt + it * 1000L } ?: expires?.timestamp
+    // DotKt: no `Long? ?: Long?`, which it compiles wrongly.
+    private fun Cookie.maxAgeOrExpires(createdAt: Long): Long? {
+        val age = maxAge
+        return if (age != null) createdAt + age * 1000L else expires?.timestamp
+    }
 }

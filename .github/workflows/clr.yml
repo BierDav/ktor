@@ -40,6 +40,12 @@ jobs:
       - name: Smoke test
         if: always()
         run: ./scripts/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: clr/artifacts/bin/*-smoke/Release/net10.0
+          if-no-files-found: ignore
       - name: Pack
         run: ./scripts/pack.sh -p:VersionSuffixCi=${{ github.run_number }}
       - name: Publish to release ci-clr-dotkt
@@ -62,3 +68,28 @@ jobs:
           name: clr-packages
           path: clr/artifacts/packages/*.nupkg
           if-no-files-found: ignore
+
+  # The same tests as NativeAOT executables, which is what the TV will run.
+  aot:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: BierDav/dotktx.compose.tizen
+          ref: a1fbd83c8a4b916221a7f137bfd91ef199b86702 # clr/aot
+          path: aot-tools
+          sparse-checkout: samples/kotlin-hello/AotRoots
+      - uses: actions/download-artifact@v4
+        with: { name: smoke, path: smoke }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      # Keeping the metadata of the test's own assembly is what lets serializer<T>() find its serializers.
+      - run: >-
+          clr/scripts/aot-smoke.sh "$(dirname "$(find smoke -name ktor-client-smoke.dll | head -1)")" MainKt
+          aot-tools/samples/kotlin-hello/AotRoots/AotRoots.csproj ktor-client-smoke

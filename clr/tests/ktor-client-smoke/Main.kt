@@ -14,10 +14,12 @@ import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.utils.io.*
+import io.ktor.utils.io.core.*
 import io.ktor.websocket.*
 import kotlinx.coroutines.*
 import kotlinx.io.IOException
 import kotlinx.io.readByteArray
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
@@ -25,6 +27,21 @@ import kotlin.time.TimeSource
 
 @Serializable
 data class Show(val name: String, val episodes: Int, val tags: List<String> = emptyList(), val watched: Boolean = false)
+
+@Serializable
+enum class Status { OPEN, @SerialName("finished") DONE }
+
+@Serializable
+data class Order(val id: Long, val status: Status, val shows: List<Show>, val note: String? = null)
+
+@Serializable
+data class Page<T>(val items: List<T>, val total: Int)
+
+@Serializable
+sealed class Event {
+    @Serializable @SerialName("started") data class Started(val name: String) : Event()
+    @Serializable @SerialName("stopped") data class Stopped(val position: Long) : Event()
+}
 
 private var failures = 0
 
@@ -91,6 +108,27 @@ fun main() = runBlocking {
     check("POST JSON round trip") {
         same(client.post("$base/echo-json") { contentType(ContentType.Application.Json); setBody(listOf(show, Show("x", 0))) }.body<List<Show>>(), listOf(show, Show("x", 0)))
     }
+    // A generated client passes its bodies as Any, so ktor finds the serializer through the object's class.
+    val untyped: Any = Order(7, Status.OPEN, listOf(show))
+    check("POST JSON of static type Any") {
+        same(client.post("$base/echo-json") { contentType(ContentType.Application.Json); setBody(untyped) }.body<Order>(), untyped)
+    }
+    check("POST JSON list of static type Any") {
+        val list: Any = listOf(show, show)
+        same(client.post("$base/echo-json") { contentType(ContentType.Application.Json); setBody(list) }.body<List<Show>>(), list)
+    }
+    check("POST JSON map of static type Any?") {
+        val map: Any? = mapOf("a" to 1, "b" to 2)
+        same(client.post("$base/echo-json") { contentType(ContentType.Application.Json); setBody(map) }.body<Map<String, Int>>(), map)
+    }
+    check("POST JSON enum and generic") {
+        val page = Page(listOf(Status.OPEN, Status.DONE), 2)
+        same(client.post("$base/echo-json") { contentType(ContentType.Application.Json); setBody(page) }.body<Page<Status>>(), page)
+    }
+    check("POST JSON sealed") {
+        val events = listOf(Event.Started("a"), Event.Stopped(3L))
+        same(client.post("$base/echo-json") { contentType(ContentType.Application.Json); setBody<List<Event>>(events) }.body<List<Event>>(), events)
+    }
     check("repeated POST on one connection") {
         same((1..20).map { client.post("$base/echo-json") { contentType(ContentType.Application.Json); setBody(Show("n", it)) }.body<Show>().episodes }, (1..20).toList())
     }
@@ -107,6 +145,15 @@ fun main() = runBlocking {
     }
     check("POST form") {
         same(client.submitForm("$base/echo", parameters { append("a", "1 2"); append("b", "ü") }).bodyAsText().endsWith("body=a=1+2&b=%C3%BC"), true)
+    }
+    check("POST multipart form") {
+        val body = client.submitFormWithBinaryData("$base/echo", formData {
+            append("title", "first")
+            append("data", InputProvider { buildPacket { writeText("second part") } }, Headers.build { append(HttpHeaders.ContentDisposition, "filename=a.txt") })
+            append("more", InputProvider { buildPacket { writeText("third part") } }, Headers.build { append(HttpHeaders.ContentDisposition, "filename=b.txt") })
+            append("last", "fourth")
+        }).bodyAsText()
+        same(listOf("first", "second part", "third part", "fourth").map { body.split(it).size }, listOf(2, 2, 2, 2))
     }
     check("DELETE without body") { same(client.delete("$base/echo").bodyAsText(), "DELETE type= body=") }
 
@@ -182,7 +229,7 @@ fun main() = runBlocking {
             same(total, 5_000_000)
         }
     }
-    check("Content-Range text") { same(listOf(contentRangeHeaderValue(0L..9L, 100L), contentRangeHeaderValue(0L..9L, null)), listOf("bytes 0-9/100", "bytes 0-9/*")) }
+    check("Content-Range text") { same(listOf(contentRangeHeaderValue(0L..9L, 100L, RangeUnits.Bytes), contentRangeHeaderValue(0L..9L, null, RangeUnits.Bytes)), listOf("bytes 0-9/100", "bytes 0-9/*")) }
 
     // Redirects belong to ktor's plugin.
     check("redirect followed") { same(client.get("$base/redirect").bodyAsText(), "hello from HttpListener") }

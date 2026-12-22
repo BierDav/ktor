@@ -1,27 +1,27 @@
 # ktor client on the CLR (DotKt)
 
-Builds ktor 3.6.2's client stack to .NET IL with [DotKt](https://github.com/tmyt/dotkt), following
-the `tmyt/dotktx.compose` porting pattern: upstream common sources compiled unchanged from this
-repository (`../ktor-*/common/src`) through `DotKt.Sdk.Mpp`, plus CLR actuals in `src/<Module>/clrMain`.
+Builds ktor 3.6.2's client to .NET IL with [DotKt](https://github.com/tmyt/dotkt) 0.9.41, following the
+`tmyt/dotktx.compose` porting pattern: upstream common sources from this repository (`../ktor-*/common/src`) through
+`DotKt.Sdk.Mpp`, plus CLR actuals in `src/<Module>/clrMain`. Upstream lines that DotKt cannot compile correctly are
+changed and marked `// DotKt:`; the changes keep the same behaviour elsewhere.
 
-| Project | Assembly / package | Upstream | Status |
-|---|---|---|---|
-| `src/KotlinxIoBytestring` | `DotKtX.Kotlinx.Io.Bytestring` | kotlinx-io-bytestring 0.9.3 | builds |
-| `src/KotlinxIo` | `DotKtX.Kotlinx.Io` | kotlinx-io-core 0.9.3 (no `kotlinx.io.files`) | builds |
-| `src/KtorIo` | `DotKtX.Io.Ktor.Utils.Io` | ktor-io | builds, channels run |
-| `src/KtorClientDotnet` | `DotKtX.Io.Ktor.Client.Engine.Dotnet.Transport` | new: HttpClient transport | builds, GET passes |
-| `src/KtorUtils` | `DotKtX.Io.Ktor.Util` | ktor-utils | not yet compiling |
-| `src/KtorHttp`, `KtorHttpCio`, `KtorEvents`, `KtorWebsockets`, `KtorSerialization`, `KtorWebsocketSerialization`, `KtorSse` | `DotKtX.Io.Ktor.*` | ktor-http, -http-cio, -events, -websockets, -serialization, -websocket-serialization, -sse | not yet compiling |
-| `src/KtorClientCore`, `KtorClientContentNegotiation`, `KtorClientAuth`, `KtorClientLogging` | `DotKtX.Io.Ktor.Client*` | client core and plugins | not yet compiling |
-| `src/KtorClientDotnetEngine` | `DotKtX.Io.Ktor.Client.Engine.Dotnet` | new: `HttpClient(Dotnet)` | not yet compiling |
+| Project | Assembly and package | Upstream |
+|---|---|---|
+| `src/KotlinxIoBytestring`, `src/KotlinxIo` | `DotKtX.Kotlinx.Io.Bytestring`, `DotKtX.Kotlinx.Io` | kotlinx-io 0.9.3, without `kotlinx.io.files` |
+| `src/KtorIo`, `KtorUtils` | `DotKtX.Io.Ktor.Utils.Io`, `DotKtX.Io.Ktor.Util` | ktor-io, ktor-utils |
+| `src/KtorHttp`, `KtorHttpCio`, `KtorEvents`, `KtorSse`, `KtorWebsockets`, `KtorSerialization`, `KtorWebsocketSerialization` | `DotKtX.Io.Ktor.*` | the modules of the same name |
+| `src/KtorSerializationKotlinxJson` | `DotKtX.Io.Ktor.Serialization.Kotlinx.Json` | ktor-serialization-kotlinx and its `-json` module |
+| `src/KtorClientCore` | `DotKtX.Io.Ktor.Client` | ktor-client-core, with the engine `Dotnet` over `System.Net.Http.HttpClient` |
+| `src/KtorClientContentNegotiation`, `KtorClientAuth`, `KtorClientLogging` | `DotKtX.Io.Ktor.Client.*` | the client plugins |
 
-Upstream ktor sources carry a few `// DotKt:` workarounds (ktor-io `ByteChannel.kt`,
-`ByteReadChannelOperations.kt`); they keep the same behaviour on the other platforms.
+`HttpClient { }` uses the engine `Dotnet` without further setup; `HttpClient(Dotnet) { engine { … } }` configures it.
+JSON needs the `DotKtX.Serialization.Json` package, which the serialization module brings along.
 
-kotlinx-io is not on the DotKt feed, so it is built here from upstream sources fetched by
-`scripts/fetch-deps.sh` (tag 0.9.3).
+- Build: `scripts/build.sh` (.NET 10 SDK, Java 21). It fetches the kotlinx-io sources and fails on code that DotKt is
+  known to miscompile (`scripts/find-dotkt-bugs.py`).
+- Test: `scripts/smoke.sh`. `tests/ktor-client-smoke` runs the client against a local `HttpListener`.
+- NativeAOT: `scripts/aot-smoke.sh` runs the same test as a native executable (.NET 11 SDK).
+- CI: `.github/workflows/clr.yml` publishes the packages to the rolling prerelease `ci-clr-dotkt`; versions end in
+  `-bierdav.<run number>`.
 
-Build: `clr/scripts/build.sh` (needs the .NET 10 SDK). CI: `.github/workflows/clr.yml`, which publishes
-the packages to the rolling prerelease `ci-clr-dotkt` (versions end in `-bierdav.<run number>`).
-
-Notes on DotKt limits found while porting: `docs/clr-notes.md`.
+DotKt's limits and other findings: `docs/clr-notes.md`.
