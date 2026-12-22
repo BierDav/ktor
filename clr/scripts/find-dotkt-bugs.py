@@ -12,7 +12,7 @@ elvis      `a ?: b` with a nullable primitive `a` and a `b` of another type: gar
            Use `if (a != null) a else b`.
 substring  `s.substring(n)` passed directly to a CharSequence parameter, as in s.substring(n).split(' '):
            EntryPointNotFoundException. Put it in a val or use substring(n, s.length).
-sam        A function value or reference passed where a fun interface is expected: InvalidCastException, or an error of
+sam        A function value or reference passed where a fun interface is expected: InvalidCastException or EntryPointNotFoundException, or an error of
            bir2cir when the interface is in another assembly. Pass a lambda that calls it: `{ handler(it) }`.
 """
 import json,sys,pathlib
@@ -85,6 +85,7 @@ def static_type(o):
     if not isinstance(o,dict): return None
     k=o.get('k')
     if k in('throwExpr','returnExpr'): return 'never'
+    if k=='isInst': return 'kotlin.Boolean'
     if k=='nullableValue': return tname(o.get('elem'))
     if k in('nullableWrap','nullableNull'): return 'nullable '+str(tname(o.get('elem')))
     for a in('sty','type'):
@@ -105,6 +106,20 @@ def is_fun_interface(t):
     if n in(None,'nullable None'): return False
     n=n.replace('nullable ','')
     return not n.startswith(('kotlin.','System.','java.')) and '$' not in n
+field_types={}
+def collect_fields(o):
+    if isinstance(o,dict):
+        if o.get('sourceFieldId') and 'type' in o: field_types[o['sourceFieldId']]=o['type']
+        for v in o.values(): collect_fields(v)
+    elif isinstance(o,list):
+        for v in o: collect_fields(v)
+def returned(o):
+    """the values returned by a function body, without those of the functions inside it"""
+    if isinstance(o,list):
+        for v in o: yield from returned(v)
+    elif isinstance(o,dict) and not ('body' in o and 'params' in o):
+        if o.get('k')=='return': yield o.get('value')
+        for v in o.values(): yield from returned(v)
 substring_bindings=set()
 def is_substring(o): return isinstance(o,dict) and (o.get('method')=='substring' and len(o.get('args',[]))==2 or o.get('k')=='bindRef' and o.get('id') in substring_bindings)
 def patterns(o,cur):
@@ -130,6 +145,10 @@ def patterns(o,cur):
             if is_function(a) and is_fun_interface(t): bad.add((*at,'sam',str(o.get('method')),str(tname(t))))
             if tname(t) in('kotlin.CharSequence','nullable kotlin.CharSequence') and is_substring(a): bad.add((*at,'substring',str(o.get('method'))))
     if k=='var' and is_function(o.get('init')) and is_fun_interface(o.get('type')): bad.add((*at,'sam','value',str(tname(o['type']))))
+    if k in('setField','setStaticField') and is_function(o.get('value')) and is_fun_interface(field_types.get(o.get('sourceFieldId'))):
+        bad.add((*at,'sam','field '+str(o.get('name')),str(tname(field_types[o['sourceFieldId']]))))
+    if 'body' in o and 'params' in o and is_fun_interface(o.get('ret')) and any(is_function(v) for v in returned(o['body'])):
+        bad.add((*at,'sam','returned by '+str(o.get('name')),str(tname(o['ret']))))
     for b in o.get('bindings') or []:
         if isinstance(b,dict) and is_function(b.get('expr')) and is_fun_interface(b.get('type')): bad.add((*at,'sam','inlined',str(tname(b['type']))))
         if isinstance(b,dict) and tname(b.get('type'))=='kotlin.CharSequence' and is_substring(b.get('expr')): bad.add((*at,'substring','inlined'))
@@ -138,7 +157,7 @@ def patterns(o,cur):
 files=[f for r in sys.argv[1:] for f in sorted(pathlib.Path(r).rglob('*.bir.json'))]
 if not files: sys.exit('no *.bir.json found: build with -p:DotKtBirFormat=json')
 for f in files:
-    d=json.loads(f.read_text()); walk(d,(f.name,0),None,None); substring_bindings.clear(); patterns(d,(f.name,0))
+    d=json.loads(f.read_text()); walk(d,(f.name,0),None,None); substring_bindings.clear(); field_types.clear(); collect_fields(d); patterns(d,(f.name,0))
 for h in hits: (bad if h[2]=='direct' or not any('?' in x for x in h[3:5]) and 'withLock' not in str(h) else look).add((*h[:2],'try-loop',*h[3:]))
 for n,g in(('BAD',bad),('look',look)):
     for h in sorted(g,key=str): print(n,f'{h[0]}:{h[1]}',*h[2:])
