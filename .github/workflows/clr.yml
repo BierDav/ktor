@@ -80,16 +80,15 @@ jobs:
       matrix:
         include:
           - test: files-smoke
-          # serializer<T>() needs the metadata of the model classes and of the serialization library, and code for
-          # each enum that is looked up that way ("Type, Assembly").
           - test: ktor-client-smoke
-            roots: ktor-client-smoke+DotKtX.Serialization.Core "Status, ktor-client-smoke"
+            # What an app with JSON needs too: docs/clr-notes.md.
+            roots: ktor-client-smoke+DotKt.Stdlib+DotKtX.Serialization.Core+DotKtX.Serialization.Json ktor-client-smoke
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           repository: BierDav/dotktx.compose.tizen
-          ref: a1fbd83c8a4b916221a7f137bfd91ef199b86702 # clr/aot
+          ref: b0194eae172d53802caf4da105785733f2cef568 # clr/aot
           path: aot-tools
           sparse-checkout: samples/kotlin-hello/AotRoots
       - uses: actions/download-artifact@v4
