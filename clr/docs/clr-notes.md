@@ -56,6 +56,8 @@ finds these patterns in the compiler's input, and CI fails on them.
 15. **`Any::class.serializer()`** returns the serializer of `Nothing` instead of failing (DotKtX.Serialization 0.1.0). So
     `setBody(x)` with `x: Any`, as generated clients do it, never got to `guessSerializer`, which looks at the object's
     class. `serializerForTypeInfo` now fails for `Any` as on the JVM.
+16. **`Boolean` as text** is .NET's `True` and `False`, in `toString()` and in templates, and `2.0` becomes `2`. Request
+    parameters, headers and form fields convert booleans themselves (`toText`). Logs and other text are unchanged.
 
 To see 10 and 11 at 7108e4a09, first apply the later fixes for `PartData` (9); ktor-http does not compile before that.
 

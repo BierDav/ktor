@@ -4,6 +4,7 @@
 
 package io.ktor.client.request.forms
 
+import io.ktor.client.request.toText
 import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.utils.io.*
@@ -48,7 +49,7 @@ public fun formData(vararg values: FormPart<*>): List<PartData> {
 
             is Number -> PartData.FormItem(value.toString(), {}, partHeaders.build())
 
-            is Boolean -> PartData.FormItem(value.toString(), {}, partHeaders.build())
+            is Boolean -> PartData.FormItem(value.toText(), {}, partHeaders.build())
 
             is ByteArray -> {
                 partHeaders.append(HttpHeaders.ContentLength, value.size.toString())
