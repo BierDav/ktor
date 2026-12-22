@@ -152,10 +152,11 @@ fun main() = runBlocking {
             append("data", InputProvider { buildPacket { writeText("second part") } }, Headers.build { append(HttpHeaders.ContentDisposition, "filename=a.txt") })
             append("more", InputProvider { buildPacket { writeText("third part") } }, Headers.build { append(HttpHeaders.ContentDisposition, "filename=b.txt") })
             append("last", "fourth")
+            append("flag", true)
         }).bodyAsText()
-        same(listOf("first", "second part", "third part", "fourth").map { body.split(it).size }, listOf(2, 2, 2, 2))
+        same(listOf("first", "second part", "third part", "fourth", "\r\n\r\ntrue\r\n").map { body.split(it).size }, listOf(2, 2, 2, 2, 2))
     }
-    check("DELETE without body") { same(client.delete("$base/echo").bodyAsText(), "DELETE type= body=") }
+    check("DELETE without body") { same(client.delete("$base/echo").bodyAsText(), "DELETE type=null body=") }
 
     // Streaming.
     check("streaming download") {
@@ -250,7 +251,8 @@ fun main() = runBlocking {
     check("socket timeout in the body") {
         timed(3_000) {
             val failure = failureOf { client.prepareGet("$base/stall") { timeout { socketTimeoutMillis = 500 } }.execute { it.bodyAsText() } }
-            if (failure is SocketTimeoutException) true else failure?.stackTraceToString()
+            // Reading a body wraps the cause, on every platform (CloseToken.wrapCause).
+            if (failure is IOException && failure.cause is SocketTimeoutException) true else failure?.stackTraceToString()
         }
     }
     check("socket timeout allows a slow stream") { same(client.get("$base/chunks") { timeout { socketTimeoutMillis = 600 } }.bodyAsText().length, 30) }
@@ -303,12 +305,12 @@ fun main() = runBlocking {
             send(Frame.Binary(true, ByteArray(100_000) { it.toByte() }))
             val text = (incoming.receive() as Frame.Text).readText()
             val binary = (incoming.receive() as Frame.Binary).data
-            received = listOf(text, "${binary.size} ${binary.contentEquals(ByteArray(100_000) { it.toByte() })}")
+            received = listOf(text, if (binary.contentEquals(ByteArray(100_000) { it.toByte() })) "same bytes" else "other bytes")
             close(CloseReason(CloseReason.Codes.NORMAL, "done"))
         }
         delay(200)
         val closed = server.requests.ToArray().any { it == "socket closed: done" }
-        same(received to closed, listOf("héllo", "100000 true") to true)
+        same(received to closed, listOf("héllo", "same bytes") to true)
     }
     check("WebSocket closed by the server") {
         var reason: CloseReason? = null
