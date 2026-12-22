@@ -82,8 +82,11 @@ finds these patterns in the compiler's input, and CI fails on them.
     in ktor; `SingleInstancePool` and `CopyOnWriteHashMap` compare a generic value and are reported as `look`, but hold
     objects, not enums. For the same reason `compareAndSet` on an `AtomicReference` or `AtomicRef` that holds such an enum,
     a number or a Boolean always fails, and `update` never ends. No site in ktor either.
+25. **A local function loses its write to a `var` of the function around it** when it is called with a suspend call in an
+    argument or the receiver: `add(fetch())`. `val x = fetch(); add(x)` and lambdas are right. No site in ktor:
+    `appendOrBuffer`, `bufferBytes` and `put` have this shape, but their arguments never suspend.
 
-`scripts/find-dotkt-bugs.py` also finds 22 to 24, which ILVerify cannot see. `scripts/check-il.py` runs ILVerify over the
+`scripts/find-dotkt-bugs.py` also finds 22 to 25, which ILVerify cannot see. `scripts/check-il.py` runs ILVerify over the
 packages. It finds 3, 8 and 18 to 21, and CI fails on any finding.
 `scripts/load-types.cs` loads every type and runs every static initializer first in a context of its own. It finds 18 and
 objects that read themselves while they are created, which DotKt gets wrong (`TypeInitializationException`).

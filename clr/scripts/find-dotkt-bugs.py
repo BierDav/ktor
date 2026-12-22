@@ -14,6 +14,8 @@ moved      In a suspend function that suspends, or in any suspend lambda: `for` 
            variable, the build fails instead. Use separate statements, `val n = x(); if (n == null) return`, or `while`.
 order      The same move without a loop: in `f(a(), b() ?: return)`, b() runs before a(). Only wrong if the order matters.
            Put a() in a val first.
+lost       `add(fetch())`, where `add` is a local function that writes a `var` of the function around it, and an argument or the
+           receiver contains a suspend call: the write is lost. Put the argument in a val first, or make `add` a lambda.
 
 mixed      `int + long > x`: arithmetic whose left operand is narrower than its result, used directly in a comparison,
            gets the left operand's type (InvalidCastException). Put the wider operand first.
@@ -440,6 +442,43 @@ def plain(o,env,fn,at):
     for v in o.values():
         if isinstance(v,(dict,list)): plain(v,env,fn,at)
 with_lambda={}; visited=set()
+local_functions={}
+def index_locals(o):
+    """the captured variables that each local function gets by reference and writes, also through another local function"""
+    calls={}; written={}; order={}
+    def visit(o,ids):
+        if isinstance(o,list):
+            for v in o: visit(v,ids)
+        elif isinstance(o,dict):
+            k=o.get('k')
+            if k=='localFun' and isinstance(o.get('decl'),dict):
+                d=o['decl']; i=o['id']; local_functions[i]=d; written[i]=set(); calls[i]=[]; ids=ids+[i]
+                order[i]=[p.get('name') if p.get('sharedCellType') and p['sharedCellType']!=p.get('type') else None for p in d.get('params') or []]
+            elif k in('setLocal','byRefStore'):
+                for i in ids: written[i]|={o.get('name')}&set(order[i])
+            elif k=='callLocal' and ids: calls[ids[-1]].append(o)
+            for v in o.values():
+                if isinstance(v,(dict,list)): visit(v,ids)
+    visit(o,[]); changed=True
+    while changed:
+        changed=False
+        for i,cs in calls.items():
+            for c in cs:
+                for p,a in zip(order.get(c.get('id'),[]),c.get('args') or []):
+                    if p in written.get(c.get('id'),()) and isinstance(a,dict) and a.get('name') in order[i] and a.get('name') not in written[i]:
+                        written[i].add(a['name']); changed=True
+    for i,d in local_functions.items(): d['_written']=sorted(filter(None,written.get(i,())))
+def scan_lost(o,cur):
+    if isinstance(o,list):
+        for v in o:
+            cur=span(v,cur) if isinstance(v,dict) else cur
+            scan_lost(v,cur)
+    elif isinstance(o,dict):
+        cur=span(o,cur)
+        if o.get('k')=='callLocal' and (d:=local_functions.get(o.get('id'))) and d['_written'] and holds('own',[o.get('recv'),o.get('args')],TOP):
+            bad.add((str(cur[0]),cur[1],'lost',str(d.get('sourceName')),'writes',','.join(n.removeprefix('cap$') for n in d['_written'])))
+        for v in o.values():
+            if isinstance(v,(dict,list)): scan_lost(v,cur)
 def functions(o,owner=''):
     if isinstance(o,list):
         for v in o: yield from functions(v,owner)
@@ -612,7 +651,8 @@ def scan(files):
         references(files[0].parent)
         for _,d in docs: index_inlines(d); index_types(d); place_lambdas(d)
         for f,d in docs:
-            walk(d,(f.name,0),None,None); substring_bindings.clear(); field_types.clear(); collect_fields(d); patterns(d,(f.name,0)); scan_identity(d,(f.name,0)); scan_moved(f.name,d)
+            walk(d,(f.name,0),None,None); substring_bindings.clear(); field_types.clear(); collect_fields(d); patterns(d,(f.name,0)); scan_identity(d,(f.name,0))
+            local_functions.clear(); index_locals(d); scan_lost(d,(f.name,0)); scan_moved(f.name,d)
         for h in hits: (bad if h[2]=='direct' or not any('?' in x for x in h[3:5]) and 'withLock' not in str(h) else look).add((*h[:2],'try-loop',*h[3:]))
         bad.update(moved); look.update(reordered); result.append((bad,look,unknown))
     sys.setrecursionlimit(1<<20); threading.stack_size(256<<20); t=threading.Thread(target=run); t.start(); t.join()
