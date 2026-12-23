@@ -341,6 +341,18 @@ fun main() = runBlocking {
         val closed = server.requests.ToArray().any { it == "socket closed: done" }
         same(received to closed, listOf("héllo", "same bytes") to true)
     }
+    // ktor's engines on the JVM take an IPv6 address with and without brackets.
+    val ipv6 = Ipv6Server(this)
+    ipv6.start()
+    for (host in listOf("::1", "[::1]")) {
+        check("GET from $host") { same(client.get { url { this.host = host; port = ipv6.port } }.bodyAsText(), "hello IPv6") }
+        check("WebSocket to $host") {
+            var received = ""
+            client.webSocket(host = host, port = ipv6.port, path = "/socket") { send("héllo"); received = (incoming.receive() as Frame.Text).readText() }
+            same(received, "héllo")
+        }
+    }
+    ipv6.stop()
     check("WebSocket closed by the server") {
         var reason: CloseReason? = null
         client.webSocket("$socketBase/socket") {

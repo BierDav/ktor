@@ -175,3 +175,44 @@ private class Counter {
 
 @Suppress("UNCHECKED_CAST")
 private fun ByteArray.segment(offset: Int, size: Int): ArraySegment<UByte> = ArraySegment(asUByteArray() as Any as Array<UByte>, offset, size)
+
+/** Answers on ::1, which HttpListener can't outside Windows: with a page, or with a WebSocket that sends its first message back. */
+class Ipv6Server(private val scope: CoroutineScope) {
+    private val listener = TcpListener(IPAddress.IPv6Loopback, 0)
+    val port: Int get() = (listener.LocalEndpoint as IPEndPoint).Port
+
+    fun start() {
+        listener.Start()
+        scope.launch(Dispatchers.Default) {
+            while (true) {
+                val client = try { listener.AcceptTcpClientAsync().await() } catch (_: Throwable) { break }
+                launch { try { client.GetStream().use { answer(it) } } catch (_: Throwable) { } }
+            }
+        }
+    }
+
+    fun stop() = listener.Stop()
+
+    private suspend fun answer(stream: System.Net.Sockets.NetworkStream) {
+        val reader = System.IO.StreamReader(stream)
+        var key: String? = null
+        while (true) {
+            val line = reader.ReadLineAsync().await() ?: return
+            if (line.isEmpty()) break
+            if (line.startsWith("Sec-WebSocket-Key:", ignoreCase = true)) key = line.substringAfter(':').trim()
+        }
+        if (key == null) return write(stream, "HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nhello IPv6")
+        val accept = System.Convert.ToBase64String(System.Security.Cryptography.SHA1.HashData((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encodeToByteArray().asUByteArray()))
+        write(stream, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n")
+        val socket = WebSocket.CreateFromStream(stream, true, null, System.TimeSpan.Zero)
+        val buffer = ByteArray(1000)
+        val size = socket.ReceiveAsync(buffer.segment(0, 1000), CancellationToken.None).await().Count
+        socket.SendAsync(buffer.segment(0, size), WebSocketMessageType.Text, true, CancellationToken.None).await()
+        socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None).await()
+    }
+
+    private suspend fun write(stream: System.Net.Sockets.NetworkStream, text: String) {
+        val bytes = text.encodeToByteArray()
+        stream.WriteAsync(bytes.asUByteArray(), 0, bytes.size).await()
+    }
+}
