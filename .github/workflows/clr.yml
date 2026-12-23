@@ -3,7 +3,7 @@ name: clr
 
 on:
   push:
-    branches: [clr/dotkt]
+    branches: [clr/trial-4b9d5b8e0]
     paths: ['clr/**', 'ktor-*/**/common/**', 'ktor-*/**/posix/**', 'ktor-*/**/nonJvm/**', '.github/workflows/clr.yml']
   workflow_dispatch:
 
@@ -56,8 +56,8 @@ jobs:
           if-no-files-found: ignore
       - name: Pack
         run: ./scripts/pack.sh -p:VersionSuffixCi=${{ github.run_number }}
-      - name: Publish to release ci-clr-dotkt
-        if: github.ref == 'refs/heads/clr/dotkt'
+      - name: Publish to release trial-4b9d5b8e0
+        if: github.ref == 'refs/heads/clr/trial-4b9d5b8e0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -66,10 +66,10 @@ jobs:
           tar czf artifacts/clr-logs.tar.gz -C artifacts logs || true
           cp artifacts/logs/summary.md artifacts/clr-build-summary.md 2>/dev/null || true
           pkgs=(artifacts/packages/*.nupkg artifacts/clr-logs.tar.gz artifacts/clr-build-summary.md)
-          gh release view ci-clr-dotkt -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create ci-clr-dotkt -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
-              --title "CLR (DotKt) packages from clr/dotkt" --notes "Rolling prerelease; versions end in -bierdav.<run number>."
-          gh release upload ci-clr-dotkt -R "$GITHUB_REPOSITORY" --clobber "${pkgs[@]}"
+          gh release view trial-4b9d5b8e0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create trial-4b9d5b8e0 -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+              --title "CLR (DotKt) packages from clr/dotkt" --notes "Rolling prerelease; versions end in -main.4b9d5b8e0.<run number>."
+          gh release upload trial-4b9d5b8e0 -R "$GITHUB_REPOSITORY" --clobber "${pkgs[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
