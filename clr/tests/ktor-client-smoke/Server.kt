@@ -185,13 +185,16 @@ class Ipv6Server(private val scope: CoroutineScope) {
         listener.Start()
         scope.launch(Dispatchers.Default) {
             while (true) {
-                val client = try { listener.AcceptTcpClientAsync().await() } catch (_: Throwable) { break }
+                val client = accept() ?: break
                 launch { try { client.GetStream().use { answer(it) } } catch (_: Throwable) { } }
             }
         }
     }
 
     fun stop() = listener.Stop()
+
+    /** Null after [stop]. */
+    private suspend fun accept() = try { listener.AcceptTcpClientAsync().await() } catch (_: Throwable) { null }
 
     private suspend fun answer(stream: System.Net.Sockets.NetworkStream) {
         val reader = System.IO.StreamReader(stream)
