@@ -37,7 +37,7 @@ internal suspend fun connectWebSocket(data: HttpRequestData, callContext: Corout
     val connectTimeout = data.getCapabilityOrNull(HttpTimeoutCapability)?.connectTimeoutMillis.finiteOrNull()
     val call = CancellableCall(callContext, connectTimeout)
     val status = try {
-        call.run { socket.ConnectAsync(System.Uri(data.url.toString()), it).await() }
+        call.run { socket.ConnectAsync(data.url.toUri(), it).await() }
         HttpStatusCode.SwitchingProtocols
     } catch (cause: Throwable) {
         val refused = System.Convert.ToInt32(socket.HttpStatusCode as Any)

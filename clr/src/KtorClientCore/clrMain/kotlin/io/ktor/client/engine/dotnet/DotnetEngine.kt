@@ -77,7 +77,7 @@ internal class DotnetEngine(override val config: DotnetEngineConfig) : HttpClien
             handler.AllowAutoRedirect = false
             handler.UseCookies = false
             if (connectTimeout != null) handler.ConnectTimeout = TimeSpan.FromMilliseconds(connectTimeout.toDouble())
-            config.proxy?.let { handler.Proxy = System.Net.WebProxy(it.url.toString()) }
+            config.proxy?.let { handler.Proxy = System.Net.WebProxy(it.url.toUri()) }
             config.handlerConfig(handler)
             // The timeouts go through CancellationTokens instead of HttpClient.Timeout.
             HttpClient(handler).also { it.Timeout = System.Threading.Timeout.InfiniteTimeSpan }
@@ -90,7 +90,7 @@ internal class DotnetEngine(override val config: DotnetEngineConfig) : HttpClien
 
         val requestTime = GMTDate()
         val timeouts = data.getCapabilityOrNull(HttpTimeoutCapability)
-        val message = HttpRequestMessage(HttpMethod(data.method.value), data.url.toString())
+        val message = HttpRequestMessage(HttpMethod(data.method.value), data.url.toUri())
         val content = data.body.toByteArrayOrNull(callContext)?.let { ByteArrayContent(it.asUByteArray()) }
         if (content != null) message.Content = content
         mergeHeaders(data.headers, data.body) { name, value -> message.addHeader(content, name, value) }
@@ -222,3 +222,7 @@ private fun HttpResponseMessage.toHeaders(): Headers = headers {
         }
     }
 }
+
+/** The address for .NET. ktor takes an IPv6 host with and without brackets, System.Uri only with them. */
+internal fun Url.toUri(): System.Uri =
+    System.Uri(if (':' in host && !host.startsWith('[')) URLBuilder(this).also { it.host = "[$host]" }.buildString() else toString())
