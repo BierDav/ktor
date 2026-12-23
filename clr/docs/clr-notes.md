@@ -13,6 +13,9 @@ A direct reference survives trimming and NativeAOT. JSON is solved the same way:
   `SocketsHttpHandler.ConnectTimeout`, with one `HttpClient` per value. The socket timeout limits each wait for .NET:
   sending the request up to the response headers, then every read of the body.
 - Request bodies are buffered before they are sent. Streaming them needs a Kotlin subclass of `HttpContent`.
+- The CLR build of `ktor-utils` uses `ContentEncodersNative.kt`. Both `GZipEncoder` and `DeflateEncoder` delegate
+  to `Identity`. They pass compressed responses through unchanged. Two InnerTubeX tests in `RestrictedHttpCompressionTest`
+  fail with build 6 because the caller expects decoded bytes and applies its size limit to those bytes.
 - WebSockets use `ClientWebSocket`. It has no API for sending a ping, so leave `pingInterval` unset; .NET sends its
   own keep-alives. WebSocket extensions are not supported.
 
