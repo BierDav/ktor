@@ -1,5 +1,5 @@
 /*
- * Copyright 2014-2025 JetBrains s.r.o and contributors. Use of this source code is governed by the Apache 2.0 license.
+ * Copyright 2014-2026 JetBrains s.r.o and contributors. Use of this source code is governed by the Apache 2.0 license.
  */
 
 package io.ktor.client.plugins
@@ -212,7 +212,10 @@ public class HttpRequestTimeoutException(
     private val url: String,
     private val timeoutMillis: Long?,
     cause: Throwable? = null
-) : IOException("Request timeout has expired [url=$url, request_timeout=${timeoutMillis?.toString() ?: "unknown"} ms]", cause),
+) : IOException(
+    "Request timeout has expired [url=$url, request_timeout=${timeoutMillis?.toString() ?: "unknown"} ms]",
+    cause
+),
     CopyableThrowable<HttpRequestTimeoutException> {
 
     public constructor(request: HttpRequestBuilder) : this(
@@ -241,7 +244,9 @@ public fun ConnectTimeoutException(
     cause: Throwable? = null
 ): ConnectTimeoutException = ConnectTimeoutException(
     "Connect timeout has expired [url=${request.url}, " +
-        "connect_timeout=${request.getCapabilityOrNull(HttpTimeoutCapability)?.connectTimeoutMillis?.toString() ?: "unknown"} ms]",
+        "connect_timeout=${request.getCapabilityOrNull(
+            HttpTimeoutCapability
+        )?.connectTimeoutMillis?.toString() ?: "unknown"} ms]",
     cause
 )
 
@@ -305,8 +310,8 @@ public fun convertLongTimeoutToLongWithInfiniteAsZero(timeout: Long): Long = whe
 
 @PublishedApi
 internal inline fun <T> unwrapRequestTimeoutException(block: () -> T): T {
-    try {
-        return block()
+    return try {
+        block()
     } catch (cause: CancellationException) {
         throw cause.unwrapCancellationException()
     }

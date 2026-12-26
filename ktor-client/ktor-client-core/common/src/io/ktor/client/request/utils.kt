@@ -110,4 +110,8 @@ public fun HttpMessageBuilder.bearerAuth(token: String): Unit =
     header(HttpHeaders.Authorization, "Bearer $token")
 
 // DotKt: Boolean.toString() returns .NET's "True" and "False".
-internal fun Any.toText(): String = if (this is Boolean) { if (this) "true" else "false" } else toString()
+internal fun Any.toText(): String = if (this is Boolean) {
+    if (this) "true" else "false"
+} else {
+    toString()
+}

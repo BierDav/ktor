@@ -8,7 +8,7 @@
     <IsPackable>true</IsPackable>
     <Version>$(DotKtXKtorVersion)</Version>
     <Authors>JetBrains</Authors>
-    <Description>CLR port of ktor-http 3.6.2 for DotKt.</Description>
+    <Description>CLR port of ktor-http $(KtorSourceVersion)-SNAPSHOT for DotKt.</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <DotKtKotcOptions>$(DotKtKtorKotcOptions)</DotKtKotcOptions>
     <_Src>$(KtorRoot)ktor-http/</_Src>
