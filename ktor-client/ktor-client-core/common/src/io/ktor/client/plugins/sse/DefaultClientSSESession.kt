@@ -99,39 +99,45 @@ public class DefaultClientSSESession(
         withContext(coroutineContext) {
             var retries = 1
             while (retries <= maxReconnectionAttempts) {
-                try {
-                    input.cancel()
-
-                    delay(reconnectionTimeMillis)
-
-                    val reconnectionRequest = getRequestForReconnection()
-                    LOGGER.trace {
-                        "Sending SSE request ${reconnectionRequest.url} (attempt ${retries + 1}/${maxReconnectionAttempts + 1})"
-                    }
-
-                    val reconnectionResponse = clientForReconnection.execute(reconnectionRequest).response
-                    LOGGER.trace { "Receive response for reconnection SSE request to ${reconnectionRequest.url}" }
-                    checkResponse(reconnectionResponse)
-
-                    if (reconnectionResponse.status == HttpStatusCode.NoContent) {
-                        needToReconnect = false
-                    }
-
-                    input = reconnectionResponse.rawContent
-                    return@withContext
-                } catch (cause: SSEClientException) {
-                    throw cause
-                } catch (cause: Throwable) {
-                    if (retries == maxReconnectionAttempts) {
-                        LOGGER.trace {
-                            "Max retries ($maxReconnectionAttempts) reached for SSE reconnection, closing session"
-                        }
-                        throw cause
-                    }
-                    LOGGER.trace { "SSE reconnection attempt ${retries + 1} failed" }
-                    retries++
-                }
+                if (reconnect(retries)) return@withContext
+                retries++
             }
+        }
+    }
+
+    // DotKt: a function, because a suspend call in a `try` in a loop runs only once.
+    private suspend fun reconnect(retries: Int): Boolean {
+        try {
+            input.cancel()
+
+            delay(reconnectionTimeMillis)
+
+            val reconnectionRequest = getRequestForReconnection()
+            LOGGER.trace {
+                "Sending SSE request ${reconnectionRequest.url} (attempt ${retries + 1}/${maxReconnectionAttempts + 1})"
+            }
+
+            val reconnectionResponse = clientForReconnection.execute(reconnectionRequest).response
+            LOGGER.trace { "Receive response for reconnection SSE request to ${reconnectionRequest.url}" }
+            checkResponse(reconnectionResponse)
+
+            if (reconnectionResponse.status == HttpStatusCode.NoContent) {
+                needToReconnect = false
+            }
+
+            input = reconnectionResponse.rawContent
+            return true
+        } catch (cause: SSEClientException) {
+            throw cause
+        } catch (cause: Throwable) {
+            if (retries == maxReconnectionAttempts) {
+                LOGGER.trace {
+                    "Max retries ($maxReconnectionAttempts) reached for SSE reconnection, closing session"
+                }
+                throw cause
+            }
+            LOGGER.trace { "SSE reconnection attempt ${retries + 1} failed" }
+            return false
         }
     }
 

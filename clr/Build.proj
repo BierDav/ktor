@@ -1,0 +1,17 @@
+<Project DefaultTargets="Build">
+  <!-- Builds or packs every CLR project in one MSBuild session: independent projects run in parallel and each
+       project compiles once. Restore first: dotnet build Build.proj -t:RestoreAll. -->
+  <ItemGroup>
+    <LibraryProject Include="$(MSBuildThisFileDirectory)src/*/*.ktproj" />
+    <TestProject Include="$(MSBuildThisFileDirectory)tests/*/*.ktproj" />
+  </ItemGroup>
+  <Target Name="RestoreAll">
+    <MSBuild Projects="@(LibraryProject);@(TestProject)" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+  </Target>
+  <Target Name="Build">
+    <MSBuild Projects="@(LibraryProject);@(TestProject)" Targets="Build" BuildInParallel="true" ContinueOnError="ErrorAndContinue" />
+  </Target>
+  <Target Name="Pack">
+    <MSBuild Projects="@(LibraryProject)" Targets="Pack" BuildInParallel="true" Properties="NoBuild=true" />
+  </Target>
+</Project>

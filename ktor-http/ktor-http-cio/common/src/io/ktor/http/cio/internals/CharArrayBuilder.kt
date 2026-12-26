@@ -7,9 +7,10 @@ package io.ktor.http.cio.internals
 import io.ktor.utils.io.pool.*
 import kotlin.math.*
 
+// DotKt: not an Appendable. That is the class System.Text.StringBuilder on the CLR, so a type implementing it does not load.
 internal class CharArrayBuilder(
     val pool: ObjectPool<CharArray> = CharArrayPool
-) : CharSequence, Appendable {
+) : CharSequence {
 
     private var buffers: MutableList<CharArray>? = null
     private var current: CharArray? = null
@@ -48,7 +49,7 @@ internal class CharArrayBuilder(
 
     override fun hashCode(): Int = stringified?.hashCode() ?: hashCodeImpl(0, length)
 
-    override fun append(value: Char): Appendable {
+    fun append(value: Char): CharArrayBuilder {
         nonFullBuffer()[current!!.size - remaining] = value
         stringified = null
         remaining -= 1
@@ -56,7 +57,7 @@ internal class CharArrayBuilder(
         return this
     }
 
-    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+    fun append(value: CharSequence?, startIndex: Int, endIndex: Int): CharArrayBuilder {
         value ?: return this
 
         var current = startIndex
@@ -78,7 +79,7 @@ internal class CharArrayBuilder(
         return this
     }
 
-    override fun append(value: CharSequence?): Appendable {
+    fun append(value: CharSequence?): CharArrayBuilder {
         value ?: return this
         return append(value, 0, value.length)
     }

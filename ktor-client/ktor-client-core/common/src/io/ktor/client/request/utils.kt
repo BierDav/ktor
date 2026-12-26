@@ -36,7 +36,7 @@ public var HttpRequestBuilder.port: Int
  * [Report a problem](https://ktor.io/feedback/?fqname=io.ktor.client.request.header)
  */
 public fun HttpMessageBuilder.header(key: String, value: Any?): Unit =
-    value?.let { headers.append(key, it.toString()) } ?: Unit
+    value?.let { headers.append(key, it.toText()) } ?: Unit
 
 /**
  * Appends a single header of [key] with a specific [value] if the value is not null.
@@ -81,7 +81,7 @@ public fun HttpMessageBuilder.cookie(
  * [Report a problem](https://ktor.io/feedback/?fqname=io.ktor.client.request.parameter)
  */
 public fun HttpRequestBuilder.parameter(key: String, value: Any?): Unit =
-    value?.let { url.parameters.append(key, it.toString()) } ?: Unit
+    value?.let { url.parameters.append(key, it.toText()) } ?: Unit
 
 /**
  * Appends the `Accept` header with a specific [contentType].
@@ -108,3 +108,10 @@ public fun HttpMessageBuilder.basicAuth(username: String, password: String): Uni
  */
 public fun HttpMessageBuilder.bearerAuth(token: String): Unit =
     header(HttpHeaders.Authorization, "Bearer $token")
+
+// DotKt: Boolean.toString() returns .NET's "True" and "False".
+internal fun Any.toText(): String = if (this is Boolean) {
+    if (this) "true" else "false"
+} else {
+    toString()
+}

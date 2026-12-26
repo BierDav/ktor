@@ -46,7 +46,7 @@ public class HttpHeadersMap internal constructor(private val builder: CharArrayB
     private var headerCapacity: Int = 0
     private var headersData = HeadersDataPool.borrow()
 
-    private fun thresholdReached(): Boolean = size >= headerCapacity * RESIZE_THRESHOLD
+    private fun thresholdReached(): Boolean = size >= RESIZE_THRESHOLD * headerCapacity // DotKt: Double first
 
     @Deprecated("Use getAll instead", ReplaceWith("getAll(name)"))
     public fun find(name: String, fromIndex: Int = 0): Int {

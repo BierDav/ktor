@@ -339,34 +339,41 @@ public val HttpRequestRetry: ClientPlugin<HttpRequestRetryConfig> = createClient
             val subRequest = prepareRequest(request)
             val attemptJob = subRequest.executionContext as CompletableJob
 
-            val retryData = try {
-                if (lastRetryData != null) {
+            val previous = lastRetryData
+            val attempt = attempt {
+                if (previous != null) {
                     val modifyRequestContext = HttpRetryModifyRequestContext(
                         request,
-                        lastRetryData.response,
-                        lastRetryData.cause,
-                        lastRetryData.retryCount
+                        previous.response,
+                        previous.cause,
+                        previous.retryCount
                     )
                     modifyRequest(modifyRequestContext, subRequest)
-                    lastRetryData.request.executionContext.cancel()
+                    previous.request.executionContext.cancel()
                 }
-                call = proceed(subRequest)
-                if (!shouldRetry(retryCount, maxRetries, shouldRetry, call)) {
+                val current = proceed(subRequest)
+                val retry = shouldRetry(retryCount, maxRetries, shouldRetry, current)
+                if (!retry) {
                     // throws exception if body is corrupt
-                    call.response.throwOnInvalidResponseBody()
-                    attemptJob.complete()
-                    break
+                    current.response.throwOnInvalidResponseBody()
                 }
-                HttpRetryEventData(subRequest, ++retryCount, call.response, null)
-            } catch (cause: Throwable) {
+                RetryAttempt(current, retry, null)
+            }
+            val cause = attempt.cause
+            if (cause == null && !attempt.retry) {
+                attemptJob.complete()
+                call = attempt.call!!
+                break
+            }
+            if (cause != null) {
                 attemptJob.completeExceptionally(cause)
                 currentCoroutineContext().ensureActive()
                 if (!request.executionContext.isActive) throw cause
                 if (!shouldRetryOnException(retryCount, maxRetries, shouldRetryOnException, subRequest, cause)) {
                     throw cause
                 }
-                HttpRetryEventData(subRequest, ++retryCount, null, cause)
             }
+            val retryData = HttpRetryEventData(subRequest, ++retryCount, attempt.call?.response, cause)
 
             lastRetryData = retryData
             client.monitor.raise(HttpRequestRetryEvent, lastRetryData)
@@ -379,6 +386,16 @@ public val HttpRequestRetry: ClientPlugin<HttpRequestRetryConfig> = createClient
         call
     }
 }
+
+private class RetryAttempt(val call: HttpClientCall?, val retry: Boolean, val cause: Throwable?)
+
+// DotKt: a function, because a suspend call in a `try` in a loop runs only once.
+private suspend fun attempt(block: suspend () -> RetryAttempt): RetryAttempt =
+    try {
+        block()
+    } catch (cause: Throwable) {
+        RetryAttempt(null, false, cause)
+    }
 
 /**
  * A context for [HttpRequestRetryConfig.shouldRetry]

@@ -107,7 +107,7 @@ public class DigestAuthProvider(
         realm: String? = null,
         algorithmName: String = "MD5"
     ) : this(
-        credentials = { DigestAuthCredentials(username = username, password = password) },
+        credentials = fixedDigestAuthCredentials(username, password),
         realm = realm,
         algorithmName = algorithmName
     )
@@ -319,3 +319,7 @@ private const val MAX_TRACKED_PROTECTION_SPACES = 64
 private const val MAX_NONCES_PER_PROTECTION_SPACE = 16
 
 private const val QOP_AUTH = "auth"
+
+// DotKt: a function, because a suspend lambda in the arguments of this(...) stops bir2cir.
+private fun fixedDigestAuthCredentials(username: String, password: String): suspend () -> DigestAuthCredentials? =
+    { DigestAuthCredentials(username, password) }

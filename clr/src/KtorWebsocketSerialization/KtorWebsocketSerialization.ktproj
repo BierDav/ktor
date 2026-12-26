@@ -1,0 +1,31 @@
+<Project Sdk="DotKt.Sdk.Mpp">
+  <!-- Generated layout (see README): upstream ktor-shared/ktor-websocket-serialization common sources unchanged, plus upstream
+       platform source sets that are plain Kotlin (none), plus clrMain actuals in this directory. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>DotKtX.Io.Ktor.Websocket.Serialization</AssemblyName>
+    <PackageId>DotKtX.Io.Ktor.Websocket.Serialization</PackageId>
+    <IsPackable>true</IsPackable>
+    <Version>$(DotKtXKtorVersion)</Version>
+    <Authors>JetBrains</Authors>
+    <Description>CLR port of ktor-websocket-serialization $(KtorSourceVersion)-SNAPSHOT for DotKt.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <DotKtKotcOptions>$(DotKtKtorKotcOptions)</DotKtKotcOptions>
+    <_Src>$(KtorRoot)ktor-shared/ktor-websocket-serialization/</_Src>
+  </PropertyGroup>
+  <ItemGroup>
+    <KotlinCompile Include="$(_Src)common/src/**/*.kt" />
+    <DotKtCommon Include="$(_Src)common/src/**/*.kt" />
+
+  </ItemGroup>
+  <Import Project="../../eng/Serialization.targets" />
+  <ItemGroup>
+    <ProjectReference Include="../KtorSerialization/KtorSerialization.ktproj" />
+    <ProjectReference Include="../KtorUtils/KtorUtils.ktproj" />
+    <ProjectReference Include="../KtorIo/KtorIo.ktproj" />
+    <ProjectReference Include="../KotlinxIo/KotlinxIo.ktproj" />
+    <ProjectReference Include="../KotlinxIoBytestring/KotlinxIoBytestring.ktproj" />
+    <PackageReference Include="DotKtX.Coroutines" Version="$(DotKtXCoroutinesVersion)" />
+    <PackageReference Include="DotKtX.AtomicFU" Version="$(DotKtXAtomicFUVersion)" />
+  </ItemGroup>
+</Project>

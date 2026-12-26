@@ -1,0 +1,20 @@
+<Project Sdk="DotKt.Sdk.Mpp">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>$(DotKtXKotlinxIoName)</AssemblyName>
+    <PackageId>$(DotKtXKotlinxIoName)</PackageId>
+    <IsPackable>true</IsPackable>
+    <Version>$(DotKtXKotlinxIoVersion)</Version>
+    <Authors>JetBrains</Authors>
+    <Description>CLR port of kotlinx-io-core 0.9.3 for DotKt.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <DotKtKotcOptions>$(DotKtCommonOptIns) -opt-in=kotlinx.io.InternalIoApi -opt-in=kotlinx.io.unsafe.UnsafeIoApi -opt-in=kotlinx.io.bytestring.unsafe.UnsafeByteStringApi</DotKtKotcOptions>
+  </PropertyGroup>
+  <ItemGroup>
+    <KotlinCompile Include="$(KotlinxIoRoot)core/common/src/**/*.kt" />
+    <DotKtCommon Include="$(KotlinxIoRoot)core/common/src/**/*.kt" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../KotlinxIoBytestring/KotlinxIoBytestring.ktproj" />
+  </ItemGroup>
+</Project>

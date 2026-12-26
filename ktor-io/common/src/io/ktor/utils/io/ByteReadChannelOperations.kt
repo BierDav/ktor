@@ -385,7 +385,8 @@ public suspend fun ByteReadChannel.readPacket(packet: Int): Source {
         if (readBuffer.exhausted()) awaitContent()
         if (isClosedForRead) break
 
-        if (readBuffer.remaining > packet - result.size) {
+        // DotKt: no `Int - Long` here; DotKt 0.9.41 gives it the type Int inside a comparison.
+        if (readBuffer.remaining + result.size > packet) {
             readBuffer.readTo(result, packet - result.size)
         } else {
             readBuffer.transferTo(result)

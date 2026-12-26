@@ -43,23 +43,30 @@ public suspend fun HttpClient.webSocketSession(
     @Suppress("SuspendFunctionOnCoroutineScope")
     launch {
         try {
+            // DotKt: a function, because ilemit fails on a lambda (invokeOnClose's) inside one inlined by body().
             statement.body<DefaultClientWebSocketSession, Unit> { session ->
-                val sessionCompleted = CompletableDeferred<Unit>()
-                sessionDeferred.complete(session)
-                session.outgoing.invokeOnClose {
-                    if (it != null) {
-                        sessionCompleted.completeExceptionally(it)
-                    } else {
-                        sessionCompleted.complete(Unit)
-                    }
-                }
-                sessionCompleted.await()
+                session.publishAndAwaitClose(sessionDeferred)
             }
         } catch (cause: Throwable) {
             sessionDeferred.completeExceptionally(cause)
         }
     }
     return sessionDeferred.await()
+}
+
+private suspend fun DefaultClientWebSocketSession.publishAndAwaitClose(
+    sessionDeferred: CompletableDeferred<DefaultClientWebSocketSession>
+) {
+    val sessionCompleted = CompletableDeferred<Unit>()
+    sessionDeferred.complete(this)
+    outgoing.invokeOnClose {
+        if (it != null) {
+            sessionCompleted.completeExceptionally(it)
+        } else {
+            sessionCompleted.complete(Unit)
+        }
+    }
+    sessionCompleted.await()
 }
 
 /**

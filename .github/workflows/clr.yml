@@ -1,0 +1,111 @@
+# CLR (DotKt) build of the ktor client: see clr/README.md.
+name: clr
+
+on:
+  push:
+    branches: [clr/dotkt]
+    paths: ['clr/**', 'ktor-*/**/common/**', 'ktor-*/**/posix/**', 'ktor-*/**/nonJvm/**', '.github/workflows/clr.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: clr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('clr/**/*.ktproj', 'clr/*.props', 'clr/global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Download the patched DotKt SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/fetch-dotkt.sh
+      - name: Build
+        run: ./scripts/build.sh -p:VersionSuffixCi=${{ github.run_number }}
+      - name: Verify the compiled code
+        run: python3 scripts/check-il.py artifacts/bin/ktor-client-smoke/Release/net10.0/DotKtX.{Io,Kotlinx}*.dll
+      - name: Load every type and run every static initializer
+        run: timeout 180 dotnet run --file scripts/load-types.cs -- artifacts/bin/ktor-client-smoke/Release/net10.0/DotKtX.{Io,Kotlinx}*.dll
+      - name: Smoke test
+        if: always()
+        run: ./scripts/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: clr/artifacts/bin/*-smoke/Release/net10.0
+          if-no-files-found: ignore
+      - name: Pack
+        run: ./scripts/pack.sh -p:VersionSuffixCi=${{ github.run_number }}
+      - name: Publish to release ci-clr-dotkt
+        if: github.ref == 'refs/heads/clr/dotkt'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          # Logs too, so they can be read without the Actions API.
+          tar czf artifacts/clr-logs.tar.gz -C artifacts logs || true
+          cp artifacts/logs/summary.md artifacts/clr-build-summary.md 2>/dev/null || true
+          pkgs=(artifacts/packages/*.nupkg artifacts/clr-logs.tar.gz artifacts/clr-build-summary.md)
+          gh release view ci-clr-dotkt -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create ci-clr-dotkt -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+              --title "CLR (DotKt) packages from clr/dotkt" --notes "Rolling prerelease; versions end in -bierdav.<run number>."
+          gh release upload ci-clr-dotkt -R "$GITHUB_REPOSITORY" --clobber "${pkgs[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clr-packages
+          path: clr/artifacts/packages/*.nupkg
+          if-no-files-found: ignore
+
+  # The same tests as NativeAOT executables, which is what the TV will run.
+  aot:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - test: files-smoke
+          - test: ktor-client-smoke
+            # What an app with JSON needs too: docs/clr-notes.md.
+            roots: ktor-client-smoke+DotKt.Stdlib+DotKtX.Serialization.Core+DotKtX.Serialization.Json ktor-client-smoke
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: BierDav/dotktx.compose.tizen
+          ref: b0194eae172d53802caf4da105785733f2cef568 # clr/aot
+          path: aot-tools
+          sparse-checkout: samples/kotlin-hello/AotRoots
+      - uses: actions/download-artifact@v4
+        with: { name: smoke, path: smoke }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - run: >-
+          clr/scripts/aot-smoke.sh "$(dirname "$(find smoke -name '${{ matrix.test }}.dll' | head -1)")" MainKt
+          aot-tools/samples/kotlin-hello/AotRoots/AotRoots.csproj ${{ matrix.roots }}

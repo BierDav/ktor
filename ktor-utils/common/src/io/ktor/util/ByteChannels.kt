@@ -7,6 +7,7 @@ package io.ktor.util
 import io.ktor.utils.io.*
 import io.ktor.utils.io.pool.*
 import kotlinx.coroutines.*
+import kotlinx.io.Source
 
 private const val CHUNK_BUFFER_SIZE = 4096L
 
@@ -61,16 +62,7 @@ public fun ByteReadChannel.copyToBoth(first: ByteWriteChannel, second: ByteWrite
     GlobalScope.launch(Dispatchers.Default) {
         try {
             while (!isClosedForRead && (!first.isClosedForWrite || !second.isClosedForWrite)) {
-                readBuffer(CHUNK_BUFFER_SIZE).use {
-                    try {
-                        first.writePacket(it.peek())
-                        second.writePacket(it.peek())
-                    } catch (cause: Throwable) {
-                        this@copyToBoth.cancel(cause)
-                        first.close(cause)
-                        second.close(cause)
-                    }
-                }
+                writeToBoth(readBuffer(CHUNK_BUFFER_SIZE), first, second)
             }
 
             closedCause?.let { throw it }
@@ -85,5 +77,19 @@ public fun ByteReadChannel.copyToBoth(first: ByteWriteChannel, second: ByteWrite
         it ?: return@invokeOnCompletion
         first.close(it)
         second.close(it)
+    }
+}
+
+// DotKt: not inside the loop of copyToBoth; DotKt 0.9.41 miscompiles a suspend call in a try in a loop, and `use` is one.
+private suspend fun ByteReadChannel.writeToBoth(chunk: Source, first: ByteWriteChannel, second: ByteWriteChannel) {
+    chunk.use {
+        try {
+            first.writePacket(it.peek())
+            second.writePacket(it.peek())
+        } catch (cause: Throwable) {
+            cancel(cause)
+            first.close(cause)
+            second.close(cause)
+        }
     }
 }

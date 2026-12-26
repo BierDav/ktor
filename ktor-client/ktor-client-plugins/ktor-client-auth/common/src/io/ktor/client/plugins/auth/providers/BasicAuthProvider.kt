@@ -146,7 +146,7 @@ public class BasicAuthProvider(
         realm: String? = null,
         sendWithoutRequest: Boolean = false
     ) : this(
-        credentials = { BasicAuthCredentials(username, password) },
+        credentials = fixedBasicAuthCredentials(username, password),
         realm = realm,
         sendWithoutRequestCallback = { sendWithoutRequest }
     )
@@ -214,3 +214,7 @@ internal fun constructBasicAuthValue(credentials: BasicAuthCredentials): String 
 
     return "Basic $authBuf"
 }
+
+// DotKt: a function, because a suspend lambda in the arguments of this(...) stops bir2cir.
+private fun fixedBasicAuthCredentials(username: String, password: String): suspend () -> BasicAuthCredentials? =
+    { BasicAuthCredentials(username, password) }
