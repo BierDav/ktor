@@ -7,7 +7,7 @@
     <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)artifacts/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
     <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts/packages/</PackageOutputPath>
 
-    <!-- Upstream sources: ktor itself is this repository (tag 3.6.2); kotlinx-io 0.9.3 is fetched by scripts/fetch-deps.sh. -->
+    <!-- Upstream sources: ktor itself is this repository; kotlinx-io 0.9.3 is fetched by scripts/fetch-deps.sh. -->
     <KtorRoot>$(MSBuildThisFileDirectory)../</KtorRoot>
     <KotlinxIoRoot>$(MSBuildThisFileDirectory)external/kotlinx-io/</KotlinxIoRoot>
 
@@ -17,7 +17,8 @@
     <DotKtXKtorIoName>DotKtX.Io.Ktor.Utils.Io</DotKtXKtorIoName>
     <DotKtXKtorUtilsName>DotKtX.Io.Ktor.Util</DotKtXKtorUtilsName>
 
-    <DotKtXKtorVersion>3.6.2-clr.0.1.0</DotKtXKtorVersion>
+    <KtorSourceVersion>3.7.0</KtorSourceVersion>
+    <DotKtXKtorVersion>$(KtorSourceVersion)-clr.0.1.0</DotKtXKtorVersion>
     <DotKtXKotlinxIoVersion>0.9.3-clr.0.1.0</DotKtXKotlinxIoVersion>
     <DotKtXAtomicFUVersion>[0.9.22-bierdav.6]</DotKtXAtomicFUVersion>
     <DotKtXCoroutinesVersion>[0.9.20-bierdav.6]</DotKtXCoroutinesVersion>

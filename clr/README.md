@@ -1,6 +1,6 @@
 # ktor client on the CLR (DotKt)
 
-Builds ktor 3.6.2's client to .NET IL with [DotKt](https://github.com/tmyt/dotkt) 0.9.42-bierdav.6, following the
+Builds the Ktor 3.7.0-SNAPSHOT client from this checkout to .NET IL with [DotKt](https://github.com/tmyt/dotkt) 0.9.42-bierdav.6, following the
 `tmyt/dotktx.compose` porting pattern: upstream common sources from this repository (`../ktor-*/common/src`) through
 `DotKt.Sdk.Mpp`, plus CLR actuals in `src/<Module>/clrMain`. Upstream lines that DotKt cannot compile correctly are
 changed and marked `// DotKt:`; the changes keep the same behaviour elsewhere.

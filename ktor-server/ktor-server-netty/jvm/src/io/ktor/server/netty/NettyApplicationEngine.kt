@@ -73,8 +73,9 @@ public class NettyApplicationEngine(
         public var runningLimit: Int = 32
 
         /**
-         * All tasks use a common event group, and call dispatchers wrap this event group without thread pinning.
-         * This setting reduces some overhead in scheduling at the expense of the safety provided by segregating the work and call groups.
+         * All tasks (accepting connections, I/O and calls) use a single common event group, and call dispatchers
+         * wrap this event group without thread pinning. The group size defaults to the greater value between
+         * [callGroupSize] and [workerGroupSize], which resolves to [parallelism] when these values are not set.
          *
          * [Report a problem](https://ktor.io/feedback/?fqname=io.ktor.server.netty.NettyApplicationEngine.Configuration.shareWorkGroup)
          */
@@ -88,11 +89,39 @@ public class NettyApplicationEngine(
         public var configureBootstrap: ServerBootstrap.() -> Unit = {}
 
         /**
-         * Timeout in seconds for sending responses to client
+         * Timeout in seconds for each response write to complete, "0" disables it.
+         * Can disconnect slow clients mid-response; prefer [writerIdleTimeoutSeconds].
          *
          * [Report a problem](https://ktor.io/feedback/?fqname=io.ktor.server.netty.NettyApplicationEngine.Configuration.responseWriteTimeoutSeconds)
          */
-        public var responseWriteTimeoutSeconds: Int = 10
+        public var responseWriteTimeoutSeconds: Int = 0
+
+        /**
+         * Closes an idle connection after this many seconds without receiving data, "0" disables it.
+         * Never interrupts a running call or a response being sent.
+         * The default of 45 seconds matches the CIO engine's `connectionIdleTimeoutSeconds`.
+         *
+         * [Report a problem](https://ktor.io/feedback/?fqname=io.ktor.server.netty.NettyApplicationEngine.Configuration.readerIdleTimeoutSeconds)
+         */
+        public var readerIdleTimeoutSeconds: Int = 45
+
+        /**
+         * Closes the connection when response data is pending but nothing was written for this many seconds,
+         * "0" disables it. Slow clients that keep reading are not disconnected; to also cap very slow readers,
+         * set [responseWriteTimeoutSeconds].
+         *
+         * [Report a problem](https://ktor.io/feedback/?fqname=io.ktor.server.netty.NettyApplicationEngine.Configuration.writerIdleTimeoutSeconds)
+         */
+        public var writerIdleTimeoutSeconds: Int = 10
+
+        /**
+         * Closes the connection after this many seconds without reading or writing, "0" disables it.
+         * Unlike [readerIdleTimeoutSeconds], this also applies while a call runs without sending anything,
+         * including quiet WebSocket sessions.
+         *
+         * [Report a problem](https://ktor.io/feedback/?fqname=io.ktor.server.netty.NettyApplicationEngine.Configuration.allIdleTimeoutSeconds)
+         */
+        public var allIdleTimeoutSeconds: Int = 0
 
         /**
          * Timeout in seconds for reading requests from client, "0" is infinite.
@@ -215,7 +244,11 @@ public class NettyApplicationEngine(
      * [EventLoopGroupProxy] for accepting connections
      */
     private val connectionEventGroup: EventLoopGroup by lazy {
-        customBootstrap.config().group() ?: EventLoopGroupProxy.create(configuration.connectionGroupSize)
+        customBootstrap.config().group() ?: if (configuration.shareWorkGroup) {
+            workerEventGroup
+        } else {
+            EventLoopGroupProxy.create(configuration.connectionGroupSize)
+        }
     }
 
     /**
@@ -226,7 +259,7 @@ public class NettyApplicationEngine(
             return@lazy it
         }
         if (configuration.shareWorkGroup) {
-            EventLoopGroupProxy.create(configuration.workerGroupSize + configuration.callGroupSize)
+            EventLoopGroupProxy.create(maxOf(configuration.callGroupSize, configuration.workerGroupSize))
         } else {
             EventLoopGroupProxy.create(configuration.workerGroupSize)
         }
@@ -308,7 +341,10 @@ public class NettyApplicationEngine(
                     configuration.channelPipelineConfig,
                     configuration.enableHttp2,
                     configuration.enableH2c,
-                    configuration.enableFlushConsolidation
+                    configuration.enableFlushConsolidation,
+                    configuration.readerIdleTimeoutSeconds,
+                    configuration.writerIdleTimeoutSeconds,
+                    configuration.allIdleTimeoutSeconds,
                 )
             )
             if (configuration.tcpKeepAlive) {
@@ -501,8 +537,10 @@ public class NettyApplicationEngine(
         withStopException {
             connectionEventGroup.shutdownGracefully().sync()
         }
-        withStopException {
-            callEventGroup.shutdownGracefully().sync()
+        if (callEventGroup !== connectionEventGroup) {
+            withStopException {
+                callEventGroup.shutdownGracefully().sync()
+            }
         }
     }
 
@@ -533,12 +571,14 @@ public class NettyApplicationEngine(
         var remainingTimeoutMillis = (timeoutMillis - channelsCloseTime).coerceAtLeast(100L)
 
         val connectionsShutdownTime = measureTimeMillis {
-            withStopException {
-                connectionEventGroup.shutdownGracefully(
-                    noQuietPeriod,
-                    remainingTimeoutMillis,
-                    TimeUnit.MILLISECONDS
-                ).sync()
+            if (connectionEventGroup !== workerEventGroup) {
+                withStopException {
+                    connectionEventGroup.shutdownGracefully(
+                        noQuietPeriod,
+                        remainingTimeoutMillis,
+                        TimeUnit.MILLISECONDS
+                    ).sync()
+                }
             }
         }
 

@@ -1,5 +1,5 @@
 /*
- * Copyright 2014-2024 JetBrains s.r.o and contributors. Use of this source code is governed by the Apache 2.0 license.
+ * Copyright 2014-2026 JetBrains s.r.o and contributors. Use of this source code is governed by the Apache 2.0 license.
  */
 
 package io.ktor.client.plugins
@@ -15,8 +15,8 @@ import io.ktor.http.*
 import io.ktor.util.*
 import io.ktor.util.logging.*
 import io.ktor.utils.io.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableJob
 import kotlin.math.pow
 import kotlin.random.Random
 
@@ -315,14 +315,7 @@ public val HttpRequestRetry: ClientPlugin<HttpRequestRetryConfig> = createClient
 
     fun prepareRequest(request: HttpRequestBuilder): HttpRequestBuilder {
         val subRequest = HttpRequestBuilder().takeFrom(request)
-        request.executionContext.invokeOnCompletion { cause ->
-            val subRequestJob = subRequest.executionContext as CompletableJob
-            if (cause == null) {
-                subRequestJob.complete()
-            } else {
-                subRequestJob.completeExceptionally(cause)
-            }
-        }
+        subRequest.executionContext = SupervisorJob(request.executionContext)
         return subRequest
     }
 
@@ -344,6 +337,7 @@ public val HttpRequestRetry: ClientPlugin<HttpRequestRetryConfig> = createClient
         var lastRetryData: HttpRetryEventData? = null
         while (true) {
             val subRequest = prepareRequest(request)
+            val attemptJob = subRequest.executionContext as CompletableJob
 
             val previous = lastRetryData
             val attempt = attempt {
@@ -355,6 +349,7 @@ public val HttpRequestRetry: ClientPlugin<HttpRequestRetryConfig> = createClient
                         previous.retryCount
                     )
                     modifyRequest(modifyRequestContext, subRequest)
+                    previous.request.executionContext.cancel()
                 }
                 val current = proceed(subRequest)
                 val retry = shouldRetry(retryCount, maxRetries, shouldRetry, current)
@@ -366,11 +361,17 @@ public val HttpRequestRetry: ClientPlugin<HttpRequestRetryConfig> = createClient
             }
             val cause = attempt.cause
             if (cause == null && !attempt.retry) {
+                attemptJob.complete()
                 call = attempt.call!!
                 break
             }
-            if (cause != null && !shouldRetryOnException(retryCount, maxRetries, shouldRetryOnException, subRequest, cause)) {
-                throw cause
+            if (cause != null) {
+                attemptJob.completeExceptionally(cause)
+                currentCoroutineContext().ensureActive()
+                if (!request.executionContext.isActive) throw cause
+                if (!shouldRetryOnException(retryCount, maxRetries, shouldRetryOnException, subRequest, cause)) {
+                    throw cause
+                }
             }
             val retryData = HttpRetryEventData(subRequest, ++retryCount, attempt.call?.response, cause)
 
